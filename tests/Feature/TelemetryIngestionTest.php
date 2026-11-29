@@ -869,4 +869,27 @@ class TelemetryIngestionTest extends TestCase
             'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer token-secreto',
         ], json_encode(['equipment' => 'tanque']))->assertStatus(422);
     }
+
+    public function test_prune_keeps_alarm_events_for_twelve_months(): void
+    {
+        [$plant] = $this->makePlant();
+        $variable = Variable::where('key', 'temperature')->value('id');
+        $now = CarbonImmutable::now();
+        $event = fn ($started, $ended) => AlarmEvent::create([
+            'plant_id' => $plant->id, 'variable_id' => $variable, 'started_at' => $started, 'ended_at' => $ended,
+            'duration_s' => $ended ? 60 : null, 'setpoint_at_start' => 60, 'worst_value' => 50,
+        ]);
+        $old = $event($now->subMonths(13), $now->subMonths(13)->addMinute());
+        $recent = $event($now->subMonths(11), $now->subMonths(11)->addMinute());
+        $active = $event($now->subMonths(13), null); // una alarma activa nunca se borra
+
+        $this->artisan('telemetry:prune')->assertSuccessful();
+
+        $this->assertSame([$recent->id, $active->id], AlarmEvent::orderBy('id')->pluck('id')->all());
+        $this->assertNull(AlarmEvent::find($old->id));
+
+        // El panel muestra los eventos de los últimos 12 meses.
+        $shown = collect(app(\App\Services\Panel\PlantPresenter::class)->events($plant, $now))->pluck('id')->all();
+        $this->assertContains($recent->id, $shown);
+    }
 }

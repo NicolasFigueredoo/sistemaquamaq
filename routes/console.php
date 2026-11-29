@@ -12,5 +12,5 @@ Schedule::command('exemys:sync')->everyMinute()->withoutOverlapping()
 Schedule::command('telemetry:simulate --exemys')->everyMinute()->withoutOverlapping()
     ->when(fn () => config('telemetry.exemys.simulate'));
 
-// Borra lecturas crudas y mensajes MQTT viejos (los promedios horarios se conservan).
+// Borra lecturas crudas, mensajes MQTT y eventos de alarma vencidos (los promedios horarios se conservan).
 Schedule::command('telemetry:prune')->dailyAt('03:15');

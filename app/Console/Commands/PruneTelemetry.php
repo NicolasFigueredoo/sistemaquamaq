@@ -10,7 +10,7 @@ class PruneTelemetry extends Command
 {
     protected $signature = 'telemetry:prune';
 
-    protected $description = 'Borra lecturas crudas, promedios y mensajes MQTT más viejos que la retención configurada.';
+    protected $description = 'Borra lecturas crudas, promedios, mensajes MQTT y eventos de alarma más viejos que la retención configurada.';
 
     public function handle(): int
     {
@@ -20,8 +20,11 @@ class PruneTelemetry extends Command
         $raw = $this->chunkedDelete('readings', 'measured_at', $now->subDays($r['raw_days']));
         $hourly = DB::table('readings_hourly')->where('hour', '<', $now->subDays($r['hourly_days']))->delete();
         $inbox = $this->chunkedDelete('mqtt_inbox', 'received_at', $now->subDays($r['inbox_days']));
+        // Eventos de alarma ya normalizados (una alarma activa nunca se borra).
+        $events = DB::table('alarm_events')->whereNotNull('ended_at')
+            ->where('started_at', '<', $now->subMonths($r['events_months']))->delete();
 
-        $this->info("Lecturas: {$raw} · Promedios horarios: {$hourly} · Mensajes MQTT: {$inbox}");
+        $this->info("Lecturas: {$raw} · Promedios horarios: {$hourly} · Mensajes MQTT: {$inbox} · Eventos de alarma: {$events}");
 
         return self::SUCCESS;
     }

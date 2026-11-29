@@ -209,12 +209,12 @@ class PlantPresenter
 
     public function events(Plant $plant, CarbonImmutable $now): array
     {
-        $days = config('telemetry.panel.events_days', 30);
+        $months = config('telemetry.retention.events_months', 12);
 
         return AlarmEvent::query()
             ->with('variable:id,name,unit,decimals,kind,rule')
             ->where('plant_id', $plant->id)
-            ->where('started_at', '>=', $now->subDays($days))
+            ->where('started_at', '>=', $now->subMonths($months))
             ->orderByDesc('started_at')
             ->limit(500)
             ->get()

@@ -176,7 +176,7 @@ const go = (url) => router.visit(url)
             <article class="panel events">
                 <div class="panel-head">
                     <div><h3>HISTORIAL DE EVENTOS DE ALARMA</h3><span>Solo se registran eventos que efectivamente alcanzaron estado de alarma.</span></div>
-                    <span>Últimos 30 días</span>
+                    <span>Últimos 12 meses</span>
                 </div>
                 <div class="events-scroll">
                     <table class="events-table">
@@ -191,7 +191,7 @@ const go = (url) => router.visit(url)
                                 <td class="duration">{{ formatDuration(e.durationS) }}</td>
                                 <td><span class="alarm-tag" :class="{ normalized: e.endedAt }">{{ e.endedAt ? 'Normalizada' : 'Activa' }}</span></td>
                             </tr>
-                            <tr v-if="!events.length" class="empty-row"><td colspan="6">Sin alarmas en los últimos 30 días.</td></tr>
+                            <tr v-if="!events.length" class="empty-row"><td colspan="6">Sin alarmas en los últimos 12 meses.</td></tr>
                         </tbody>
                     </table>
                 </div>

@@ -100,6 +100,7 @@ return [
         'raw_days' => (int) env('TELEMETRY_RAW_DAYS', 120),     // lecturas crudas
         'hourly_days' => (int) env('TELEMETRY_HOURLY_DAYS', 800), // promedios horarios
         'inbox_days' => (int) env('TELEMETRY_INBOX_DAYS', 30),  // mensajes MQTT crudos
+        'events_months' => (int) env('TELEMETRY_EVENTS_MONTHS', 12), // eventos de alarma (se guardan y se muestran)
     ],
 
     'cip' => [
@@ -114,7 +115,6 @@ return [
 
     'panel' => [
         'chart_days' => 30,
-        'events_days' => 30,
         'cip_history_months' => 13,
         'poll_seconds' => (int) env('TELEMETRY_POLL_SECONDS', 30),
     ],
