@@ -44,6 +44,8 @@ const charts = computed(() => props.variables.filter((v) => v.chartSort != null)
 
 const dotColor = (v) => (offline.value || v.stoppedEquipment ? 'var(--gray)' : variableColors[v.state] || 'var(--green)')
 const targetColor = (v) => (offline.value || v.state === 'ok' ? null : v.state === 'alarma' ? 'var(--red)' : '#c47e00')
+// Con el punto en rojo, el valor (o la leyenda, p. ej. «AUSENTE») también va en rojo.
+const valueColor = (v) => (dotColor(v) === 'var(--red)' ? 'var(--red)' : null)
 
 function cardValue(v) {
     if (v.value == null) return { value: '—', unit: v.unit }
@@ -143,8 +145,11 @@ const go = (url) => router.visit(url)
 
             <div class="measurements">
                 <article v-for="v in cards" :key="v.key" class="measurement">
-                    <div class="label"><span class="dot" :style="{ background: dotColor(v) }"></span>{{ v.shortName }}</div>
-                    <div class="value">{{ cardValue(v).unit ? `${cardValue(v).value} ` : cardValue(v).value }}<span v-if="cardValue(v).unit" class="unit">{{ cardValue(v).unit }}</span></div>
+                    <div class="label">{{ v.shortName }}</div>
+                    <div class="value">
+                        <span class="dot" :style="{ background: dotColor(v) }"></span>
+                        <span class="reading" :class="{ legend: v.kind === 'boolean' }" :style="valueColor(v) ? { color: valueColor(v) } : null">{{ cardValue(v).unit ? `${cardValue(v).value} ` : cardValue(v).value }}<span v-if="cardValue(v).unit" class="unit">{{ cardValue(v).unit }}</span></span>
+                    </div>
                     <div class="target" :style="targetColor(v) ? { color: targetColor(v) } : null">{{ cardTarget(v) }}<span v-if="v.kind !== 'boolean' && !v.stoppedEquipment" class="target-unit">{{ ` ${v.unit}` }}</span></div>
                 </article>
             </div>

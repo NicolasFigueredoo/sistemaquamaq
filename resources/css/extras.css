@@ -32,6 +32,37 @@
 .back-link{color:var(--blue);font-weight:800;font-size:12px;text-decoration:none}
 @media(max-width:760px){.profile-grid{grid-template-columns:1fr}}
 .field input[readonly]{background:#f3f8fb;color:var(--muted);cursor:default}
+/* Pantalla del asociado: punto junto al valor y del mismo tamaño visual, título a la mitad del valor (26 → 13 px)
+   y el resto de las tipografías 2 px más grandes que en la maqueta. */
+#plant .measurement .label{font-size:13px;line-height:1.3;min-height:2.6em;align-items:flex-start}
+#plant .measurement .value{display:flex;align-items:center;gap:10px;font-size:26px;line-height:1.1;margin-top:14px}
+#plant .measurement .value .dot{width:.72em;height:.72em;margin-top:0}
+#plant .measurement{container-type:inline-size}
+#plant .measurement .reading{min-width:0;white-space:nowrap}
+#plant .measurement .reading.legend{font-size:min(1em,calc(19cqi - 6px))}
+#plant .measurement .unit{font-size:13px}
+#plant .measurement .target{font-size:11px}
+#plant .plant-heading h2{font-size:25px}
+#plant .plant-heading p,#plant .readonly{font-size:13px}
+#plant .state-pill{font-size:14px}
+#plant .screen-button,#plant .go-cip,#plant .save-note,#plant .notes-status,#plant .note{font-size:12px}
+#plant .deviation-banner{font-size:13px}
+#plant .panel h3{font-size:14px}
+#plant .panel-head span{font-size:12px}
+#plant .trend-controls button,#plant .trend-days,#plant .trend-readout{font-size:13px}
+#plant .trend-pan-label{font-size:11px}
+#plant .trend-controls{flex-wrap:wrap;justify-content:flex-end}
+#plant .trend-controls button{white-space:nowrap}
+#plant .trend-axis,#plant .trend-setpoint-label{font-size:12px}
+#plant .cip-title{font-size:14px}
+#plant .cip-title em{font-size:11px}
+#plant .cip-item p,#plant .next{font-size:12px}
+#plant .next b{font-size:14px}
+#plant .events-table th{font-size:11px}
+#plant .events-table td{font-size:13px}
+#plant .alarm-tag{font-size:11px}
+#plant .auditor-notes textarea{font-size:15px}
+@media(max-width:480px){#plant .trend-pan-label{font-size:12px}}
 /* Historial de saneados: solapas Llenadora / Lavadora. */
 .history-tabs{display:flex;gap:6px;padding:0 18px;border-bottom:1px solid var(--line)}
 .history-tabs button{border:1px solid var(--line);border-bottom:0;background:#f3f8fb;color:var(--muted);border-radius:8px 8px 0 0;padding:9px 16px;font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:-1px}
