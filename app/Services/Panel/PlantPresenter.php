@@ -304,6 +304,7 @@ class PlantPresenter
                     'startedAt' => self::ms($c->started_at),
                     'finishedAt' => self::ms($c->finished_at),
                     'equipment' => $c->equipment->name,
+                    'equipmentType' => $c->equipment->type,
                     'result' => $c->result,
                     'closeReason' => $c->close_reason,
                     'totalSeconds' => $c->total_s,

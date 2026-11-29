@@ -42,7 +42,12 @@ const closeReasons = {
     sin_actividad: 'Se cerró por inactividad.',
 }
 
-const rows = computed(() => props.history.map((c) => {
+// Solapas del historial: cada una muestra solo los ciclos de su equipo.
+const tabs = [{ type: 'llenadora', label: 'Llenadora' }, { type: 'lavadora', label: 'Lavadora' }]
+const tab = ref('llenadora')
+const tabCount = (type) => props.history.filter((c) => c.equipmentType === type).length
+
+const rows = computed(() => props.history.filter((c) => c.equipmentType === tab.value).map((c) => {
     const stages = stageOrder.map((key) => c.stages.find((s) => s.stage === key) || { stage: key, completed: false, seconds: null, status: 'no_inicio' })
     const missing = stages.filter((s) => !s.completed).map((s) => `${stageNames[s.stage]} (${stageStatus[s.status]?.why ?? 'no se cumplió'})`)
     const running = c.result === 'en_curso'
@@ -93,13 +98,15 @@ const go = (url) => router.visit(url)
                     <div><h3>HISTORIAL DE SANEADOS</h3><span>Un ciclo sin terminar queda pendiente hasta que se cumpla la etapa que falta, aunque sea otro día. Los incompletos detallan qué etapa falló y no actualizan la periodicidad. Duraciones con precisión de segundos.</span></div>
                     <span>Período disponible: últimos 13 meses</span>
                 </div>
+                <div class="history-tabs" role="tablist">
+                    <button v-for="t in tabs" :key="t.type" type="button" role="tab" :aria-selected="tab === t.type" :class="{ active: tab === t.type }" @click="tab = t.type">{{ t.label }} <span>{{ tabCount(t.type) }}</span></button>
+                </div>
                 <div class="history-table-scroll">
                     <table class="cip-table">
-                        <thead><tr><th>Fecha</th><th>Equipo</th><th>Saneado</th><th>Enjuague</th><th>Desinfección</th><th>Enjuague final</th><th>Total</th><th>Estado</th></tr></thead>
+                        <thead><tr><th>Fecha</th><th>Saneado</th><th>Enjuague</th><th>Desinfección</th><th>Enjuague final</th><th>Total</th><th>Estado</th></tr></thead>
                         <tbody id="cip-history-body">
                             <tr v-for="row in rows" :key="row.id">
                                 <td>{{ row.running ? `Desde ${formatDateTime(row.startedAt)}` : formatDateTime(row.finishedAt) }}</td>
-                                <td>{{ row.equipment }}</td>
                                 <template v-for="s in row.stages" :key="s.stage">
                                     <td v-if="s.completed">{{ formatDuration(s.seconds) }}</td>
                                     <td v-else :class="row.running ? 'stage-pending' : 'stage-missing'">{{ stageStatus[s.status]?.cell ?? 'No cumplido' }}</td>
@@ -111,7 +118,7 @@ const go = (url) => router.visit(url)
                                     <span v-else class="cip-result">Finalizado</span>
                                 </td>
                             </tr>
-                            <tr v-if="!rows.length" class="empty-row"><td colspan="8">Todavía no hay ciclos CIP informados por el PLC.</td></tr>
+                            <tr v-if="!rows.length" class="empty-row"><td colspan="7">Todavía no hay ciclos CIP de la {{ tab }} informados por el PLC.</td></tr>
                         </tbody>
                     </table>
                 </div>

@@ -32,3 +32,9 @@
 .back-link{color:var(--blue);font-weight:800;font-size:12px;text-decoration:none}
 @media(max-width:760px){.profile-grid{grid-template-columns:1fr}}
 .field input[readonly]{background:#f3f8fb;color:var(--muted);cursor:default}
+/* Historial de saneados: solapas Llenadora / Lavadora. */
+.history-tabs{display:flex;gap:6px;padding:0 18px;border-bottom:1px solid var(--line)}
+.history-tabs button{border:1px solid var(--line);border-bottom:0;background:#f3f8fb;color:var(--muted);border-radius:8px 8px 0 0;padding:9px 16px;font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:-1px}
+.history-tabs button.active{background:#fff;color:var(--navy);border-color:var(--line);box-shadow:inset 0 3px 0 var(--blue)}
+.history-tabs button span{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:10px;background:#e1f2fb;color:#0875ae;font-size:10px}
+@media(pointer:coarse){.history-tabs button{min-height:44px}}
