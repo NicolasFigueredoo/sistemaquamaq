@@ -42,18 +42,32 @@ const byKey = computed(() => Object.fromEntries(props.variables.map((v) => [v.ke
 const cards = computed(() => [...props.variables].sort((a, b) => a.sort - b.sort))
 const charts = computed(() => props.variables.filter((v) => v.chartSort != null).sort((a, b) => a.chartSort - b.chartSort))
 
-const dotColor = (v) => (offline.value || v.stoppedEquipment ? 'var(--gray)' : variableColors[v.state] || 'var(--green)')
-const targetColor = (v) => (offline.value || v.state === 'ok' ? null : v.state === 'alarma' ? 'var(--red)' : '#c47e00')
+// Condición de inhibición (matriz): con el equipo produciendo es alarma; detenido, solo se marca.
+// Se muestra mientras el equipo esté en conexión.
+const inhibited = (v) => !offline.value && !!v.inhibition
+const inhibitionColor = (v) => (v.state === 'alarma' ? 'var(--red)' : '#c47e00')
+const dotColor = (v) => {
+    if (offline.value) return 'var(--gray)'
+    if (inhibited(v)) return inhibitionColor(v)
+    return v.stoppedEquipment ? 'var(--gray)' : variableColors[v.state] || 'var(--green)'
+}
+const targetColor = (v) => {
+    if (inhibited(v)) return inhibitionColor(v)
+    return offline.value || v.state === 'ok' ? null : v.state === 'alarma' ? 'var(--red)' : '#c47e00'
+}
 // Con el punto en rojo, el valor (o la leyenda, p. ej. «AUSENTE») también va en rojo.
-const valueColor = (v) => (dotColor(v) === 'var(--red)' ? 'var(--red)' : null)
+const valueColor = (v) => (inhibited(v) ? inhibitionColor(v) : dotColor(v) === 'var(--red)' ? 'var(--red)' : null)
+const conditionNumber = (i) => String(i.number).padStart(2, '0')
 
 function cardValue(v) {
+    if (inhibited(v)) return { value: v.inhibition.status.toUpperCase(), unit: '' }
     if (v.value == null) return { value: '—', unit: v.unit }
     if (v.kind === 'boolean') return { value: v.value >= v.setpoint ? 'PRESENTE' : 'AUSENTE', unit: '' }
     return { value: formatComma(v.value, v.decimals), unit: v.unit }
 }
 
 function cardTarget(v) {
+    if (inhibited(v)) return `${v.stoppedEquipment ? `${v.stoppedEquipment} detenida · ` : ''}${v.inhibition.description}`
     if (v.stoppedEquipment) return `${v.stoppedEquipment} detenida`
     const sp = formatComma(v.setpoint, v.decimals)
     if (v.kind === 'boolean') {
@@ -74,6 +88,7 @@ const bannerText = computed(() => {
     const label = statusLabels[props.plant.status].toUpperCase()
     if (b.variable) {
         const v = byKey.value[b.variable]
+        if (v.inhibition) return `${label} · Medición inhibida: ${v.alertName} · ${v.inhibition.status} (${v.inhibition.description}, condición ${conditionNumber(v.inhibition)}).`
         if (v.kind === 'boolean') return `${label} · Fuera de parámetro: ${v.alertName} no detectado · Valor configurado: mínimo ${formatComma(v.setpoint, v.decimals)} ${v.unit}.`
         if (v.rule === 'range') {
             const high = v.setpointHigh != null && v.value > v.setpointHigh
@@ -93,6 +108,7 @@ const bannerClass = computed(() => ({ alarm: props.banner?.kind === 'alarm', off
 // Motivo de cada alarma del historial: por baja o por alta, con el peor valor y el límite cruzado.
 function eventReason(e) {
     const fmt = (n) => `${formatComma(n, e.decimals)}${e.unit ? ` ${e.unit}` : ''}`
+    if (e.inhibition) return `${e.inhibition.status} · ${e.inhibition.description}`
     if (e.limit == null) return ''
     if (e.kind === 'boolean') return `No detectado · mín. ${fmt(e.limit)}`
     const head = `Por ${e.direction}`
@@ -144,13 +160,13 @@ const go = (url) => router.visit(url)
             <div v-if="banner" id="deviation-banner" class="deviation-banner" :class="bannerClass" role="status">{{ bannerText }}</div>
 
             <div class="measurements">
-                <article v-for="v in cards" :key="v.key" class="measurement">
+                <article v-for="v in cards" :key="v.key" class="measurement" :class="{ inhibited: inhibited(v), 'inhibited-alarm': inhibited(v) && v.state === 'alarma' }" :title="inhibited(v) ? `Condición ${conditionNumber(v.inhibition)} de la matriz de inhibición: la lectura no es confiable y no se compara con el setpoint.` : null">
                     <div class="label">{{ v.shortName }}</div>
                     <div class="value">
                         <span class="dot" :style="{ background: dotColor(v) }"></span>
-                        <span class="reading" :class="{ legend: v.kind === 'boolean' }" :style="valueColor(v) ? { color: valueColor(v) } : null">{{ cardValue(v).unit ? `${cardValue(v).value} ` : cardValue(v).value }}<span v-if="cardValue(v).unit" class="unit">{{ cardValue(v).unit }}</span></span>
+                        <span class="reading" :class="{ legend: v.kind === 'boolean' && !inhibited(v), condition: inhibited(v) }" :style="valueColor(v) ? { color: valueColor(v) } : null">{{ cardValue(v).unit ? `${cardValue(v).value} ` : cardValue(v).value }}<span v-if="cardValue(v).unit" class="unit">{{ cardValue(v).unit }}</span></span>
                     </div>
-                    <div class="target" :style="targetColor(v) ? { color: targetColor(v) } : null">{{ cardTarget(v) }}<span v-if="v.kind !== 'boolean' && !v.stoppedEquipment" class="target-unit">{{ ` ${v.unit}` }}</span></div>
+                    <div class="target" :style="targetColor(v) ? { color: targetColor(v) } : null">{{ cardTarget(v) }}<span v-if="v.kind !== 'boolean' && !v.stoppedEquipment && !inhibited(v)" class="target-unit">{{ ` ${v.unit}` }}</span></div>
                 </article>
             </div>
 

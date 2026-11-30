@@ -24,6 +24,7 @@ class TelemetryIngestor
         private GatewayPresence $presence,
         private CipService $cip,
         private ProductionService $production,
+        private InhibitionRules $inhibitions,
     ) {}
 
     /**
@@ -77,6 +78,9 @@ class TelemetryIngestor
      * Lo que llega con un corte abierto (histórico del período desconectado) se guarda para los
      * gráficos, pero no se evalúa: durante un corte no se registran alarmas.
      *
+     * La lectura bajo condición de inhibición se guarda marcada, pero no entra en los promedios ni
+     * en los gráficos. Con el equipo detenido no se guarda, aunque la condición se sigue mostrando.
+     *
      * @param  bool  $linked  false si los datos vienen de la plataforma con el equipo desconectado
      * @return int cantidad de lecturas nuevas guardadas (los duplicados no cuentan)
      */
@@ -98,18 +102,29 @@ class TelemetryIngestor
                 $measuredAt = $record['measured_at'];
                 $stopped = $this->production->stopped($plant, $record['producing'], $measuredAt);
 
+                $values = [];
                 foreach ($record['values'] as $key => $value) {
                     $key = $key === Variable::DISINFECTANT_CHANNEL ? $disinfectant : $key;
                     if (in_array($key, Variable::DISINFECTANTS, true) && $key !== $disinfectant) {
                         continue; // la planta usa el otro desinfectante
                     }
+                    $values[$key] = $value;
+                }
 
+                foreach ($values as $key => $value) {
                     $variable = $variables->get($key);
                     if (! $variable) {
                         continue; // variable desconocida: se ignora sin romper el resto del mensaje
                     }
+                    $inhibition = $this->inhibitions->detect($key, $values, $record['signals'] ?? []);
+
                     if (in_array($variable->equipmentType(), $stopped, true)) {
-                        continue; // equipo encendido sin producir: el dato no interesa
+                        // Equipo encendido sin producir: el dato no interesa, la condición sí se muestra.
+                        if (! $disconnected) {
+                            $this->evaluator->mark($plant->id, $variable, $inhibition, $measuredAt);
+                        }
+
+                        continue;
                     }
 
                     $isNew = DB::table('readings')->insertOrIgnore([
@@ -119,6 +134,7 @@ class TelemetryIngestor
                         'value' => $value,
                         'measured_at' => $measuredAt,
                         'received_at' => $receivedAt,
+                        'inhibition' => $inhibition?->value,
                     ]) > 0;
 
                     if (! $isNew) {
@@ -126,9 +142,11 @@ class TelemetryIngestor
                     }
 
                     $inserted++;
-                    $this->addToHourly($plant->id, $variable->id, $measuredAt, $value);
+                    if (! $inhibition) {
+                        $this->addToHourly($plant->id, $variable->id, $measuredAt, $value);
+                    }
                     if (! $disconnected) {
-                        $this->evaluator->evaluate($plant->id, $variable, $setpoints[$variable->id], $value, $measuredAt);
+                        $this->evaluator->evaluate($plant->id, $variable, $setpoints[$variable->id], $value, $measuredAt, $inhibition);
                     }
                 }
 

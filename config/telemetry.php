@@ -86,6 +86,15 @@ return [
             53931 => 'llenadora', // I10
         ],
 
+        // Condiciones operativas de las celdas y del tanque (I13–I16), para la matriz de inhibición
+        // (App\Services\Telemetry\InhibitionRules). 1 = normal (hay flujo / nivel correcto), 0 = inhibe.
+        'signal_map' => [
+            54453 => 'flow_chlorine_dioxide', // I13 · sensor de flujo dióxido
+            54454 => 'flow_peracetic',        // I14 · sensor de flujo peracético
+            54455 => 'flow_chlorine',         // I15 · sensor de flujo cloro
+            54456 => 'level_hot_water',       // I16 · sensor de nivel tanque lavadora
+        ],
+
         // Mientras el módulo no lee los equipos: el scheduler simula la planta (`telemetry:simulate --exemys`) en lugar de sincronizar.
         'simulate' => filter_var(env('EXEMYS_SIMULATE', false), FILTER_VALIDATE_BOOL),
 

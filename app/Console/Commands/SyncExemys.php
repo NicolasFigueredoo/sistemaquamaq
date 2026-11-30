@@ -21,7 +21,8 @@ use Throwable;
  * TelemetryIngestor que usan los gateways MQTT (alarmas, promedios horarios y estado incluidos).
  *
  * Los canales de cip_map son las marcas de etapa del PLC: cada cambio 0/1 alimenta CipService::signal().
- * Los de production_map dicen si cada equipo está produciendo (ver ProductionService).
+ * Los de production_map dicen si cada equipo está produciendo (ver ProductionService) y los de
+ * signal_map, si hay flujo en las celdas y agua en el tanque (ver InhibitionRules).
  *
  * Cada corrida: histórico desde la última lectura (la primera vez, EXEMYS_BACKFILL_DAYS días)
  * + valor actual. Pensado para correr cada minuto desde el scheduler.
@@ -137,6 +138,7 @@ class SyncExemys extends Command
             'ts' => $at->toIso8601String(),
             'values' => $this->mapValues($byIo, $cfg['io_map'], $skip),
             'producing' => array_map(fn (float $v) => $v >= 0.5, $this->mapValues($byIo, $cfg['production_map'] ?? [], $skip)),
+            'signals' => array_map(fn (float $v) => $v >= 0.5, $this->mapValues($byIo, $cfg['signal_map'] ?? [], $skip)),
         ];
     }
 

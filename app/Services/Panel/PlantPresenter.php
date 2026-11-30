@@ -74,6 +74,9 @@ class PlantPresenter
                 'measuredAt' => self::ms($state?->last_measured_at),
                 'outSince' => self::ms($state?->out_since),
                 'stoppedEquipment' => $stopped->get($v->equipmentType()),
+                'inhibition' => $state?->inhibition
+                    ? $state->inhibition->toArray() + ['since' => self::ms($state->inhibited_since)]
+                    : null,
             ];
         })->all();
     }
@@ -167,6 +170,7 @@ class PlantPresenter
             ->where('plant_id', $plant->id)
             ->whereIn('variable_id', $keys->keys())
             ->where('measured_at', '>=', $now->subDay())
+            ->whereNull('inhibition') // lectura no confiable: no se grafica
             ->orderBy('measured_at')
             ->get(['variable_id', 'measured_at as at', 'value']);
 
@@ -228,6 +232,7 @@ class PlantPresenter
                 'unit' => $e->variable?->unit,
                 'decimals' => $e->variable?->decimals ?? 2,
                 'kind' => $e->variable?->kind,
+                'inhibition' => $e->inhibition?->toArray(),
                 'startedAt' => self::ms($e->started_at),
                 'endedAt' => self::ms($e->ended_at),
                 'durationS' => $e->ended_at

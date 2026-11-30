@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Inhibition;
 use App\Enums\VariableState;
 use App\Models\Concerns\HasCompositeKey;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +18,7 @@ class PlantVariableState extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['plant_id', 'variable_id', 'state', 'last_value', 'last_measured_at', 'out_since', 'worst_value', 'open_alarm_event_id'];
+    protected $fillable = ['plant_id', 'variable_id', 'state', 'last_value', 'last_measured_at', 'out_since', 'worst_value', 'open_alarm_event_id', 'inhibition', 'inhibited_since'];
 
     protected function casts(): array
     {
@@ -27,6 +28,8 @@ class PlantVariableState extends Model
             'last_measured_at' => 'datetime',
             'out_since' => 'datetime',
             'worst_value' => 'float',
+            'inhibition' => Inhibition::class,
+            'inhibited_since' => 'datetime',
         ];
     }
 

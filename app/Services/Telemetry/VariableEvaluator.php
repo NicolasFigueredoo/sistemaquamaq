@@ -2,6 +2,7 @@
 
 namespace App\Services\Telemetry;
 
+use App\Enums\Inhibition;
 use App\Enums\VariableState;
 use App\Models\AlarmEvent;
 use App\Models\PlantSetpoint;
@@ -18,6 +19,10 @@ use Carbon\CarbonImmutable;
  * No hay estado intermedio: apenas sale de parámetro es alarma (roja) y queda registrada en
  * alarm_events, con inicio = momento en que salió de parámetro y fin = momento en que se normalizó.
  * Con la planta desconectada no se registran alarmas: al cortarse se cierran las abiertas (release).
+ *
+ * Una lectura bajo condición de inhibición (InhibitionRules) no se compara con el setpoint: la
+ * alarma es la condición misma (sin medición, fuera de escala, etc.). Cada vez que la condición
+ * aparece, cambia o se va, se cierra la alarma que hubiera y se evalúa de nuevo.
  */
 class VariableEvaluator
 {
@@ -27,6 +32,7 @@ class VariableEvaluator
         PlantSetpoint $setpoint,
         float $value,
         CarbonImmutable $measuredAt,
+        ?Inhibition $inhibition = null,
     ): PlantVariableState {
         $state = PlantVariableState::query()
             ->where('plant_id', $plantId)
@@ -42,11 +48,32 @@ class VariableEvaluator
         $state->last_value = $value;
         $state->last_measured_at = $measuredAt;
 
-        $this->apply($state, $variable, $setpoint, $value, $measuredAt);
+        $this->apply($state, $variable, $setpoint, $value, $measuredAt, $inhibition);
 
         $state->save();
 
         return $state;
+    }
+
+    /**
+     * Equipo detenido: la lectura no se registra ni alarma, pero la condición de inhibición se sigue
+     * mostrando (p. ej. la celda sin flujo con la llenadora parada).
+     */
+    public function mark(int $plantId, Variable $variable, ?Inhibition $inhibition, CarbonImmutable $measuredAt): void
+    {
+        $state = PlantVariableState::where('plant_id', $plantId)->where('variable_id', $variable->id)->first();
+        if (! $state && ! $inhibition) {
+            return;
+        }
+        $state ??= new PlantVariableState(['plant_id' => $plantId, 'variable_id' => $variable->id, 'state' => VariableState::Ok]);
+
+        if ($state->last_measured_at && $measuredAt->lessThan($state->last_measured_at)) {
+            return;
+        }
+
+        $state->last_measured_at = $measuredAt;
+        $this->setInhibition($state, $inhibition, $measuredAt);
+        $state->save();
     }
 
     /**
@@ -58,7 +85,7 @@ class VariableEvaluator
             return;
         }
 
-        $this->apply($state, $variable, $setpoint, $state->last_value, $now);
+        $this->apply($state, $variable, $setpoint, $state->last_value, $now, $state->inhibition);
         $state->save();
     }
 
@@ -103,8 +130,40 @@ class VariableEvaluator
         $state->open_alarm_event_id = null;
     }
 
-    private function apply(PlantVariableState $state, Variable $variable, PlantSetpoint $setpoint, float $value, CarbonImmutable $at): void
+    private function setInhibition(PlantVariableState $state, ?Inhibition $inhibition, CarbonImmutable $at): void
     {
+        if ($state->inhibition !== $inhibition) {
+            $state->inhibition = $inhibition;
+            $state->inhibited_since = $inhibition ? $at : null;
+        }
+    }
+
+    private function apply(PlantVariableState $state, Variable $variable, PlantSetpoint $setpoint, float $value, CarbonImmutable $at, ?Inhibition $inhibition): void
+    {
+        if ($state->inhibition !== $inhibition) {
+            // La condición aparece, cambia o se va: la alarma que hubiera responde a otra causa.
+            $this->normalize($state, $at);
+            $this->setInhibition($state, $inhibition, $at);
+        }
+
+        if ($inhibition) {
+            if ($state->state !== VariableState::Alarma) {
+                $state->state = VariableState::Alarma;
+                $state->out_since = $at;
+                $state->worst_value = $value;
+                $state->open_alarm_event_id = AlarmEvent::create([
+                    'plant_id' => $state->plant_id,
+                    'variable_id' => $variable->id,
+                    'started_at' => $at,
+                    'setpoint_at_start' => $setpoint->setpoint,
+                    'worst_value' => $value,
+                    'inhibition' => $inhibition,
+                ])->id;
+            }
+
+            return;
+        }
+
         if ($variable->complies($value, $setpoint->setpoint, $setpoint->setpoint_high)) {
             $this->normalize($state, $at);
 

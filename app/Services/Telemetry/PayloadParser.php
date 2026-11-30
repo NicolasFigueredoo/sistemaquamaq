@@ -14,6 +14,7 @@ use InvalidArgumentException;
  *   {"ts": "2026-10-04T14:32:10-03:00", "ozone": 0.55, "temperature": 62.4}
  *   {"records": [ {...}, {...} ]}   ó   [ {...}, {...} ]   (lote, p. ej. al vaciar la cola tras un corte)
  * Opcional en cada registro: "producing": {"lavadora": true, "llenadora": false}.
+ * Opcional: "signals": {"flow_chlorine": true, "level_hot_water": false, ...} (InhibitionRules::SIGNALS).
  *
  * CIP:
  *   {"cycle_id": "LAV-0412", "equipment": "lavadora", "started_at": ..., "finished_at": ...,
@@ -24,7 +25,7 @@ use InvalidArgumentException;
 class PayloadParser
 {
     /**
-     * @return list<array{measured_at: CarbonImmutable, values: array<string, float>, producing: array<string, bool>}>
+     * @return list<array{measured_at: CarbonImmutable, values: array<string, float>, producing: array<string, bool>, signals: array<string, bool>}>
      */
     public function telemetry(mixed $payload, CarbonImmutable $receivedAt): array
     {
@@ -44,7 +45,7 @@ class PayloadParser
             $ts = $record['ts'] ?? $record['timestamp'] ?? $record['time'] ?? null;
             $values = isset($record['values']) && is_array($record['values'])
                 ? $record['values']
-                : array_diff_key($record, array_flip(['ts', 'timestamp', 'time', 'serial', 'gateway', 'producing']));
+                : array_diff_key($record, array_flip(['ts', 'timestamp', 'time', 'serial', 'gateway', 'producing', 'signals']));
 
             $clean = [];
             foreach ($values as $key => $value) {
@@ -64,8 +65,13 @@ class PayloadParser
                 array_flip(['lavadora', 'llenadora']),
             ));
 
+            $signals = array_map(fn ($on) => (bool) $on, array_intersect_key(
+                (array) ($record['signals'] ?? []),
+                array_flip(InhibitionRules::SIGNALS),
+            ));
+
             if ($clean !== [] || $producing !== []) {
-                $out[] = ['measured_at' => $this->timestamp($ts, $receivedAt), 'values' => $clean, 'producing' => $producing];
+                $out[] = ['measured_at' => $this->timestamp($ts, $receivedAt), 'values' => $clean, 'producing' => $producing, 'signals' => $signals];
             }
         }
 
