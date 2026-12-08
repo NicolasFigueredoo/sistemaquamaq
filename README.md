@@ -125,6 +125,8 @@ Cuando el admin cambia un setpoint desde **Configurar alarmas**, el último valo
 - **Cron** (cada minuto): `* * * * * cd /var/www/ivess-conecta && php artisan schedule:run >> /dev/null 2>&1`
   Corre `telemetry:evaluate` (cortes y vencimientos, cada minuto) y `telemetry:prune` (limpieza diaria: crudos 120 días, mensajes MQTT 30 días; los promedios horarios quedan ~2 años).
 
+**Límites a la pantalla local (Exemys):** los límites de "Configurar alarmas" se escriben en los canales an7–an12 del módulo (`telemetry.exemys.setpoint_out_map`) para que la pantalla del PLC pinte con los mismos valores. Con `EXEMYS_WRITE_SETPOINTS=true`, `exemys:sync` manda cada minuto los que difieren; `php artisan exemys:setpoints` muestra la comparación (`--write` para enviar) y el botón EXEMYS del panel permite enviarlos a mano.
+
 Comandos útiles: `telemetry:reprocess` (reintenta mensajes con error, por ejemplo de un gateway dado de alta después) y `telemetry:evaluate` (fuerza el recálculo).
 
 ---

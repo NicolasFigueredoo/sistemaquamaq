@@ -311,6 +311,100 @@ class TelemetryIngestionTest extends TestCase
         $this->assertSame('en_curso', CipCycle::sole()->result);
     }
 
+    public function test_exemys_sync_writes_web_limits_that_differ_from_the_module(): void
+    {
+        config([
+            'telemetry.exemys.unit_id' => 77,
+            'telemetry.exemys.username' => 'u',
+            'telemetry.exemys.password' => 'p',
+            'telemetry.exemys.data_from' => null,
+            'telemetry.exemys.io_map' => [1 => 'temperature'],
+            'telemetry.exemys.cip_map' => [],
+            'telemetry.exemys.production_map' => [],
+            'telemetry.exemys.setpoint_out_map' => [
+                11 => ['channel' => 'an7', 'source' => 'disinfectant'],
+                12 => ['channel' => 'an8', 'source' => 'disinfectant_high'],
+                13 => ['channel' => 'an9', 'source' => 'temperature'],
+                14 => ['channel' => 'an12', 'source' => 'cip_period_days'],
+            ],
+            'telemetry.exemys.write_setpoints' => false,
+        ]);
+        $this->seed(\Database\Seeders\VariableSeeder::class);
+        $plant = \App\Models\Plant::create(['code' => 'exemys', 'name' => 'Exemys', 'location' => 'x']);
+        $plant->settingsOrDefault()->update(['disinfectant' => 'chlorine_dioxide', 'cip_period_days' => 7]);
+        Gateway::create(['plant_id' => $plant->id, 'serial' => 'EXEMYS-77', 'model' => 'Exemys']);
+
+        // El módulo ya tiene la temperatura (60.0) y la periodicidad; el dióxido no.
+        \Illuminate\Support\Facades\Http::fake([
+            '*historyValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'ios' => [], 'records' => []],
+            '*currentValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'linkState' => 1, 'lastReport' => '00:00:10', 'ios' => [
+                ['id' => 1, 'desc' => 'Temperatura', 'val' => '61.0', 'unit' => ''],
+                ['id' => 11, 'desc' => 'Dioxido Minimo', 'val' => '-', 'unit' => ''],
+                ['id' => 12, 'desc' => 'Dioxido Maximo', 'val' => '1', 'unit' => ''],
+                ['id' => 13, 'desc' => 'Temperatura Minima', 'val' => '60.0', 'unit' => ''],
+                ['id' => 14, 'desc' => 'Periodicidad CIP', 'val' => '7', 'unit' => ''],
+            ]],
+            '*setValue.php' => ['ok' => true, 'message' => 'Command executed'],
+        ]);
+        $writes = fn () => \Illuminate\Support\Facades\Http::recorded(fn ($req) => str_contains($req->url(), 'setValue.php'));
+
+        // Apagado: no escribe nada.
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertCount(0, $writes());
+
+        config(['telemetry.exemys.write_setpoints' => true]);
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $sent = $writes()->map(fn ($pair) => $pair[0]->data())->values()->all();
+        $this->assertSame([
+            ['unitID' => 77, 'channel' => 'an7', 'value' => '0.15'],
+            ['unitID' => 77, 'channel' => 'an8', 'value' => '0.3'],
+        ], $sent);
+        $this->assertSame('POST', $writes()->first()[0]->method());
+
+        // El módulo todavía no refleja lo escrito: no se reescribe en la corrida siguiente.
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertCount(2, $writes());
+    }
+
+    public function test_admin_panel_compares_and_sends_limits_to_the_exemys_module(): void
+    {
+        config([
+            'telemetry.exemys.username' => 'u',
+            'telemetry.exemys.password' => 'p',
+            'telemetry.exemys.setpoint_out_map' => [
+                13 => ['channel' => 'an9', 'source' => 'temperature'],
+                14 => ['channel' => 'an12', 'source' => 'cip_period_days'],
+            ],
+        ]);
+        $this->seed(\Database\Seeders\VariableSeeder::class);
+        $plant = \App\Models\Plant::create(['code' => 'exemys', 'name' => 'Exemys', 'location' => 'x']);
+        Gateway::create(['plant_id' => $plant->id, 'serial' => 'EXEMYS-77', 'model' => 'Exemys']);
+
+        \Illuminate\Support\Facades\Http::fake([
+            '*currentValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'linkState' => 1, 'lastReport' => '00:00:10', 'ios' => [
+                ['id' => 13, 'desc' => 'Temperatura Minima', 'val' => '60.0', 'unit' => ''],
+                ['id' => 14, 'desc' => 'Periodicidad CIP', 'val' => '0', 'unit' => ''],
+            ]],
+            '*setValue.php' => \Illuminate\Support\Facades\Http::sequence()
+                ->push(['ok' => true, 'message' => 'Command executed'])
+                ->push(['ok' => false, 'message' => 'write not enabled for this channel'], 403),
+        ]);
+
+        $admin = $this->user(\App\Enums\Role::Admin);
+        $this->actingAs($admin)->getJson('/plantas/exemys/exemys')->assertOk()->assertJsonPath('limits', [
+            ['channel' => 'an9', 'label' => 'Temperatura de lavado (mínimo)', 'web' => 60, 'module' => 60],
+            ['channel' => 'an12', 'label' => 'Periodicidad CIP (días)', 'web' => 7, 'module' => 0],
+        ]);
+
+        // El envío manual manda todo, aunque coincida, e informa el error de cada canal.
+        $this->actingAs($admin)->postJson('/plantas/exemys/exemys/limites')->assertOk()->assertJsonPath('writes', [
+            ['channel' => 'an9', 'value' => 60, 'error' => null],
+            ['channel' => 'an12', 'value' => 7, 'error' => 'Exemys setValue an12: HTTP 403 - write not enabled for this channel'],
+        ]);
+
+        $this->actingAs($this->user(\App\Enums\Role::Auditor))->postJson('/plantas/exemys/exemys/limites')->assertForbidden();
+    }
+
     public function test_disconnection_closes_alarms_and_outage_data_opens_none(): void
     {
         [$plant, $gateway] = $this->makePlant();

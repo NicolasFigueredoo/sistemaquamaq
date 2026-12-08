@@ -38,5 +38,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/plantas/{plant}/cip', [PlantController::class, 'cip'])->name('plants.cip');
     Route::put('/plantas/{plant}/configuracion', [PlantSettingsController::class, 'update'])->name('plants.settings');
     Route::get('/plantas/{plant}/exemys', ExemysTestController::class)->name('plants.exemys');
+    Route::post('/plantas/{plant}/exemys/limites', [ExemysTestController::class, 'write'])->name('plants.exemys.limits');
     Route::post('/plantas/{plant}/notas', [AuditorNoteController::class, 'store'])->name('plants.notes');
 });

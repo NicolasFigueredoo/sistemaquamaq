@@ -7,6 +7,7 @@ use App\Models\Plant;
 use App\Models\PlantSetpoint;
 use App\Models\Variable;
 use App\Services\Exemys\ExemysClient;
+use App\Services\Exemys\SetpointWriter;
 use App\Services\Telemetry\CipService;
 use App\Services\Telemetry\GatewayPresence;
 use App\Services\Telemetry\PlantStatusService;
@@ -22,7 +23,8 @@ use Throwable;
  *
  * Los canales de cip_map son las marcas de etapa del PLC: cada cambio 0/1 alimenta CipService::signal().
  * Los de production_map dicen si cada equipo está produciendo (ver ProductionService) y los de
- * signal_map, si hay flujo en las celdas y agua en el tanque (ver InhibitionRules).
+ * signal_map, si hay flujo en las celdas y agua en el tanque (ver InhibitionRules). Con el equipo
+ * en línea, además lleva los límites de la web a sus canales de escritura (ver SetpointWriter).
  *
  * Cada corrida: histórico desde la última lectura (la primera vez, EXEMYS_BACKFILL_DAYS días)
  * + valor actual. Pensado para correr cada minuto desde el scheduler.
@@ -37,7 +39,7 @@ class SyncExemys extends Command
 
     protected $description = 'Sincroniza la unidad Exemys M2M con su planta del panel.';
 
-    public function handle(TelemetryIngestor $ingestor, GatewayPresence $presence, PlantStatusService $status, CipService $cip): int
+    public function handle(TelemetryIngestor $ingestor, GatewayPresence $presence, PlantStatusService $status, CipService $cip, SetpointWriter $writer): int
     {
         $cfg = config('telemetry.exemys');
         $unitId = (int) ($this->option('unit') ?: $cfg['unit_id']);
@@ -90,6 +92,7 @@ class SyncExemys extends Command
                     $presence->seen($gateway->refresh(), $now);
                     $status->refresh($gateway->plant, $now);
                 }
+                $this->writeSetpoints($writer, $gateway->plant, $unitId, $byIo, $client);
             } else {
                 $presence->offline($gateway->refresh(), $now->subSeconds($this->seconds($current['last_report'])));
                 $status->refresh($gateway->plant, $now);
@@ -106,6 +109,27 @@ class SyncExemys extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Límites de la web → canales de escritura del módulo (solo con EXEMYS_WRITE_SETPOINTS y el equipo
+     * en línea). Un error acá no corta la sincronización de lecturas.
+     */
+    private function writeSetpoints(SetpointWriter $writer, Plant $plant, int $unitId, array $byIo, ExemysClient $client): void
+    {
+        if (! config('telemetry.exemys.write_setpoints')) {
+            return;
+        }
+
+        try {
+            foreach ($writer->sync($plant, $unitId, $byIo, $client) as $w) {
+                $w['error']
+                    ? $this->warn("No se pudo escribir {$w['value']} en {$w['channel']}: {$w['error']}")
+                    : $this->line("Escrito {$w['value']} en {$w['channel']}");
+            }
+        } catch (Throwable $e) {
+            $this->warn('Límites al módulo: '.$e->getMessage());
+        }
     }
 
     /** Planta y gateway de la unidad; se crean la primera vez. */

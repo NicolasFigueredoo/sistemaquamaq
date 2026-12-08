@@ -3,12 +3,13 @@
 namespace App\Services\Exemys;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Cliente de la API REST de Exemys M2M (currentValues / historyValues).
+ * Cliente de la API REST de Exemys M2M (currentValues / historyValues / setValue).
  *
  * Particularidades de la API real (no están en el PDF):
  *  - Con credenciales malas responde HTTP 200 con el texto "Auth Error".
@@ -120,6 +121,44 @@ class ExemysClient
             'ios' => $ios,
             'records' => $records,
         ];
+    }
+
+    /**
+     * Escribe un valor en un canal de salida (setValue.php). Para canales analógicos la plataforma
+     * aplica el desescalado inverso (y = A.x + B configurado en el portal) antes de mandarlo al equipo.
+     *
+     * @param  string  $channel  "an7", "o1", ...
+     * @param  string|float|int  $value  número, u "ON" / "OFF" en salidas digitales
+     */
+    public function setValue(int $unitId, string $channel, string|float|int $value): void
+    {
+        // Un rechazo (400 / 403) no se arregla reintentando: solo se reintenta si falla la conexión.
+        $response = $this->http()
+            ->retry(2, 1000, fn ($e) => $e instanceof ConnectionException, throw: false)
+            ->asForm()->post('setValue.php', [
+            'unitID' => $unitId,
+            'channel' => $channel,
+            'value' => is_string($value) ? $value : $this->plain($value),
+        ]);
+        $body = trim($response->body());
+
+        if ($response->status() === 401 || $body === 'Auth Error') {
+            throw new RuntimeException('Exemys: credenciales incorrectas.');
+        }
+
+        $data = json_decode($body, true);
+        if (! is_array($data) || ($data['ok'] ?? false) !== true) {
+            $message = is_array($data) ? (string) ($data['message'] ?? '') : mb_substr($body, 0, 200);
+            throw new RuntimeException("Exemys setValue {$channel}: HTTP {$response->status()} - {$message}");
+        }
+    }
+
+    /** Número sin notación científica ni ceros de más ("0.15", "60", "7"). */
+    private function plain(float|int $value): string
+    {
+        $s = rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.');
+
+        return $s === '-0' ? '0' : $s;
     }
 
     private function get(string $endpoint, array $query): array

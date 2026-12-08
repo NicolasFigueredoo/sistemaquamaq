@@ -95,6 +95,23 @@ return [
             54456 => 'level_hot_water',       // I16 · sensor de nivel tanque lavadora
         ],
 
+        // Límites configurados en la web que se escriben en el módulo para que la pantalla local del
+        // PLC pinte rojo / verde con los mismos valores: ioID => canal de escritura + qué valor.
+        // Fuentes: key de variable (su setpoint / mínimo), "<key>_high" (máximo), "disinfectant" y
+        // "disinfectant_high" (el desinfectante de la planta, ozono o dióxido) o "cip_period_days".
+        'setpoint_out_map' => [
+            55161 => ['channel' => 'an7', 'source' => 'disinfectant'],      // Dióxido mínimo
+            55162 => ['channel' => 'an8', 'source' => 'disinfectant_high'], // Dióxido máximo
+            55163 => ['channel' => 'an9', 'source' => 'temperature'],       // Temperatura mínima
+            55164 => ['channel' => 'an10', 'source' => 'alkaline'],         // Conductividad mínima
+            55165 => ['channel' => 'an11', 'source' => 'peracetic'],        // Peracético mínimo
+            55166 => ['channel' => 'an12', 'source' => 'cip_period_days'],  // Periodicidad CIP (días)
+        ],
+
+        // Escribir esos límites en el módulo (en cada exemys:sync, solo los que difieren). Apagado
+        // hasta probarlo con el módulo en línea: `php artisan exemys:setpoints` muestra la comparación.
+        'write_setpoints' => filter_var(env('EXEMYS_WRITE_SETPOINTS', false), FILTER_VALIDATE_BOOL),
+
         // Mientras el módulo no lee los equipos: el scheduler simula la planta (`telemetry:simulate --exemys`) en lugar de sincronizar.
         'simulate' => filter_var(env('EXEMYS_SIMULATE', false), FILTER_VALIDATE_BOOL),
 
