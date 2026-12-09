@@ -28,9 +28,12 @@ class ExemysTestController extends Controller
             return response()->json(['error' => $e->getMessage()], 502);
         }
 
+        // Con la escritura apagada (EXEMYS_WRITE_SETPOINTS) el panel no muestra los límites ni el envío.
+        $writes = (bool) config('telemetry.exemys.write_setpoints');
+
         return response()->json($data + [
             'mapped' => array_map('strval', array_keys(config('telemetry.exemys.io_map'))),
-            'limits' => $this->limits($writer, $plant, $data['ios']),
+            'limits' => $writes ? $this->limits($writer, $plant, $data['ios']) : [],
             'auto_write' => (bool) config('telemetry.exemys.write_setpoints'),
             'elapsed_ms' => (int) round((microtime(true) - $started) * 1000),
         ]);
@@ -40,6 +43,7 @@ class ExemysTestController extends Controller
     public function write(Request $request, Plant $plant, SetpointWriter $writer): JsonResponse
     {
         $unitId = $this->unit($request, $plant);
+        abort_unless(config('telemetry.exemys.write_setpoints'), 403, 'La escritura de límites al módulo está desactivada.');
 
         try {
             $client = ExemysClient::fromConfig();

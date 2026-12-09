@@ -391,6 +391,14 @@ class TelemetryIngestionTest extends TestCase
         ]);
 
         $admin = $this->user(\App\Enums\Role::Admin);
+
+        // Con la escritura apagada no se muestran los límites ni se puede enviar.
+        config(['telemetry.exemys.write_setpoints' => false]);
+        $this->actingAs($admin)->getJson('/plantas/exemys/exemys')->assertOk()->assertJsonPath('limits', []);
+        $this->actingAs($admin)->postJson('/plantas/exemys/exemys/limites')->assertForbidden();
+        \Illuminate\Support\Facades\Http::assertNotSent(fn ($request) => str_contains($request->url(), 'setValue'));
+
+        config(['telemetry.exemys.write_setpoints' => true]);
         $this->actingAs($admin)->getJson('/plantas/exemys/exemys')->assertOk()->assertJsonPath('limits', [
             ['channel' => 'an9', 'label' => 'Temperatura de lavado (mínimo)', 'web' => 60, 'module' => 60],
             ['channel' => 'an12', 'label' => 'Periodicidad CIP (días)', 'web' => 7, 'module' => 0],
