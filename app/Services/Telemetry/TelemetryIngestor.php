@@ -81,17 +81,22 @@ class TelemetryIngestor
      * La lectura bajo condición de inhibición se guarda marcada, pero no entra en los promedios ni
      * en los gráficos. Con el equipo detenido no se guarda, aunque la condición se sigue mostrando.
      *
+     * Con $evaluate = false las lecturas se guardan pero no tocan alarmas ni el estado de las
+     * variables: es para el histórico de Exemys, que no trae la señal "en producción" ni los
+     * sensores de flujo y por lo tanto no se puede juzgar (las alarmas salen del valor actual).
+     *
      * @param  bool  $linked  false si los datos vienen de la plataforma con el equipo desconectado
+     * @param  bool  $evaluate  false para guardar sin evaluar alarmas
      * @return int cantidad de lecturas nuevas guardadas (los duplicados no cuentan)
      */
-    public function telemetry(Gateway $gateway, mixed $payload, ?CarbonImmutable $receivedAt = null, bool $linked = true): int
+    public function telemetry(Gateway $gateway, mixed $payload, ?CarbonImmutable $receivedAt = null, bool $linked = true, bool $evaluate = true): int
     {
         $receivedAt ??= CarbonImmutable::now();
         $records = $this->parser->telemetry($payload, $receivedAt);
 
-        return DB::transaction(function () use ($gateway, $records, $receivedAt, $linked) {
+        return DB::transaction(function () use ($gateway, $records, $receivedAt, $linked, $evaluate) {
             $plant = $gateway->plant()->lockForUpdate()->firstOrFail();
-            $disconnected = ConnectionEvent::where('gateway_id', $gateway->id)->whereNull('online_at')->exists();
+            $judge = $evaluate && ! ConnectionEvent::where('gateway_id', $gateway->id)->whereNull('online_at')->exists();
             $variables = Variable::catalog();
             $setpoints = $this->setpointsFor($plant->id, $variables);
             $disinfectant = $plant->settingsOrDefault()->disinfectant;
@@ -120,7 +125,7 @@ class TelemetryIngestor
 
                     if (in_array($variable->equipmentType(), $stopped, true)) {
                         // Equipo encendido sin producir: el dato no interesa, la condición sí se muestra.
-                        if (! $disconnected) {
+                        if ($judge) {
                             $this->evaluator->mark($plant->id, $variable, $inhibition, $measuredAt);
                         }
 
@@ -145,7 +150,7 @@ class TelemetryIngestor
                     if (! $inhibition) {
                         $this->addToHourly($plant->id, $variable->id, $measuredAt, $value);
                     }
-                    if (! $disconnected) {
+                    if ($judge) {
                         $this->evaluator->evaluate($plant->id, $variable, $setpoints[$variable->id], $value, $measuredAt, $inhibition);
                     }
                 }

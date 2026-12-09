@@ -463,6 +463,52 @@ class TelemetryIngestionTest extends TestCase
         $this->assertNull(ConnectionEvent::sole()->online_at);
     }
 
+    public function test_exemys_history_is_stored_but_only_the_current_value_raises_alarms(): void
+    {
+        // El histórico de Exemys no trae "Lavadora en producción" ni los sensores de flujo: un cloro en 0
+        // de cuando la lavadora estaba parada no puede abrir una alarma.
+        config([
+            'telemetry.exemys.unit_id' => 77,
+            'telemetry.exemys.username' => 'u',
+            'telemetry.exemys.password' => 'p',
+            'telemetry.exemys.data_from' => null,
+            'telemetry.exemys.io_map' => [1 => 'chlorine'],
+            'telemetry.exemys.cip_map' => [],
+            'telemetry.exemys.cip_hold_map' => [],
+            'telemetry.exemys.production_map' => [2 => 'lavadora'],
+            'telemetry.exemys.signal_map' => [3 => 'flow_chlorine'],
+        ]);
+        $this->seed(\Database\Seeders\VariableSeeder::class);
+        $tz = 'America/Argentina/Buenos_Aires';
+        $now = CarbonImmutable::now();
+        $ios = [['id' => 1, 'desc' => 'Presencia de Cloro', 'unit' => '']];
+        $history = [
+            ['date' => $now->subMinutes(30)->setTimezone($tz)->format('Y-m-d H:i:00'), 'values' => '0.00'],
+            ['date' => $now->subMinutes(20)->setTimezone($tz)->format('Y-m-d H:i:00'), 'values' => '0.00'],
+        ];
+        $current = fn (string $cl, string $producing) => ['unitID' => 77, 'unitDesc' => 'GRD', 'linkState' => 1, 'lastReport' => '00:00:00', 'ios' => [
+            ['id' => 1, 'desc' => 'Presencia de Cloro', 'val' => $cl, 'unit' => ''],
+            ['id' => 2, 'desc' => 'Lavadora en Produccion', 'val' => $producing, 'unit' => ''],
+            ['id' => 3, 'desc' => 'Sensor de Flujo Cloro', 'val' => '1', 'unit' => ''],
+        ]];
+
+        \Illuminate\Support\Facades\Http::fakeSequence('*historyValues.php*')
+            ->push(['unitID' => 77, 'unitDesc' => 'GRD', 'ios' => $ios, 'records' => $history])
+            ->push(['unitID' => 77, 'unitDesc' => 'GRD', 'ios' => $ios, 'records' => []]);
+        \Illuminate\Support\Facades\Http::fakeSequence('*currentValues.php*')
+            ->push($current('0.00', '0'))
+            ->push($current('0.00', '1'));
+
+        // Primera corrida: lavadora detenida. El histórico se guarda, pero no alarma.
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertSame(2, DB::table('readings')->count());
+        $this->assertSame(0, AlarmEvent::count());
+
+        // Con la lavadora produciendo, el valor actual sí alarma.
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertSame(1, AlarmEvent::count());
+    }
+
     public function test_late_backfill_is_stored_but_does_not_rewind_state(): void
     {
         [$plant, $gateway] = $this->makePlant();

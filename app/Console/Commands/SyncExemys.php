@@ -80,7 +80,9 @@ class SyncExemys extends Command
                 $records[] = $this->record($row['values'], $cfg, $row['date'], $row['flagged']);
             }
             // Con el equipo desconectado el histórico lo entrega la plataforma: no cuenta como señal de vida.
-            $saved = $records ? $ingestor->telemetry($gateway, ['records' => $records], $now, $current['online']) : 0;
+            // El histórico solo guarda los canales analógicos (sin "en producción" ni sensores de flujo):
+            // se guarda para los gráficos, pero las alarmas salen únicamente del valor actual.
+            $saved = $records ? $ingestor->telemetry($gateway, ['records' => $records], $now, $current['online'], evaluate: false) : 0;
 
             // ── Valor actual ──
             if ($current['online']) {
