@@ -986,4 +986,34 @@ class TelemetryIngestionTest extends TestCase
         $shown = collect(app(\App\Services\Panel\PlantPresenter::class)->events($plant, $now))->pluck('id')->all();
         $this->assertContains($recent->id, $shown);
     }
+
+    public function test_prune_removes_old_cip_cycles_but_keeps_last_complete_and_running(): void
+    {
+        [$plant] = $this->makePlant();
+        $lavadora = $plant->equipment()->where('type', 'lavadora')->value('id');
+        $llenadora = $plant->equipment()->where('type', 'llenadora')->value('id');
+        $now = CarbonImmutable::now();
+        $cycle = function (int $equipment, $finished, string $result) {
+            $c = CipCycle::create([
+                'equipment_id' => $equipment, 'plc_cycle_id' => uniqid(), 'started_at' => $finished->subHour(),
+                'finished_at' => $finished, 'result' => $result,
+            ]);
+            $c->stages()->create(['stage' => 'saneado', 'position' => 0, 'duration_s' => 60, 'completed' => true]);
+
+            return $c;
+        };
+
+        $oldDone = $cycle($lavadora, $now->subMonths(14), 'finalizado');
+        $oldFailed = $cycle($lavadora, $now->subMonths(13), 'incompleto');
+        $recent = $cycle($lavadora, $now->subMonths(2), 'finalizado');
+        // Llenadora: el último finalizado es viejo pero se conserva (de ahí sale la periodicidad).
+        $onlyDone = $cycle($llenadora, $now->subMonths(15), 'finalizado');
+        $olderDone = $cycle($llenadora, $now->subMonths(16), 'finalizado');
+        $running = $cycle($llenadora, $now->subMonths(13), CipService::RUNNING);
+
+        $this->artisan('telemetry:prune')->assertSuccessful();
+
+        $this->assertSame([$recent->id, $onlyDone->id, $running->id], CipCycle::orderBy('id')->pluck('id')->all());
+        $this->assertSame(0, DB::table('cip_cycle_stages')->whereIn('cip_cycle_id', [$oldDone->id, $oldFailed->id, $olderDone->id])->count());
+    }
 }

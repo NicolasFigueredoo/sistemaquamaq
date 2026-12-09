@@ -127,6 +127,7 @@ return [
         'hourly_days' => (int) env('TELEMETRY_HOURLY_DAYS', 800), // promedios horarios
         'inbox_days' => (int) env('TELEMETRY_INBOX_DAYS', 30),  // mensajes MQTT crudos
         'events_months' => (int) env('TELEMETRY_EVENTS_MONTHS', 12), // eventos de alarma (se guardan y se muestran)
+        'cip_months' => (int) env('TELEMETRY_CIP_MONTHS', 12),     // historial de saneados (ciclos CIP cerrados)
     ],
 
     'cip' => [
