@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // El HTTPS lo termina el balanceador de AWS (red privada 172.31.0.0/16) y a nginx llega
+        // por HTTP: sin esto Laravel genera URLs http:// y el navegador bloquea la redirección del login.
+        $middleware->trustProxies(at: ['172.31.0.0/16']);
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
