@@ -12,8 +12,9 @@ use Carbon\CarbonImmutable;
  * Calcula el estado de la planta que se ve en la red nacional. Prioridad:
  *   - Sin gateway online → "sin conexión": sin datos no se sabe si las variables están bien ni si se
  *     hizo el CIP durante el corte. Al volver la conexión el estado se recalcula solo.
- *   - Alguna variable en alarma, o CIP vencido → "alarma".
- *   - Alguna variable en atención, o CIP próximo a vencer → "atención".
+ *   - Alguna variable en alarma → "alarma".
+ *   - Alguna variable en atención, o CIP vencido o próximo a vencer → "atención"
+ *     (CIP vencido → "alarma" si telemetry.cip.expired_plant_status lo pide).
  *   - Si no, "conforme".
  */
 class PlantStatusService
@@ -37,7 +38,7 @@ class PlantStatusService
         }
 
         $cipRank = 0;
-        $expired = PlantStatus::from(config('telemetry.cip.expired_plant_status', 'alarma'));
+        $expired = PlantStatus::from(config('telemetry.cip.expired_plant_status', 'atencion'));
         foreach ($plant->equipment as $equipment) {
             $status = $this->cip->statusFor($equipment, $settings, $now)['status'];
             $cipRank = max($cipRank, match ($status) {

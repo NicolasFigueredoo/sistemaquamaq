@@ -75,3 +75,6 @@
 #plant .measurement .reading.condition{white-space:normal;font-size:17px;line-height:1.2;letter-spacing:.2px}
 .exemys-subtitle{font-size:16px;color:var(--navy);margin:20px 0 0}
 .exemys-writes{font-size:14px;font-weight:700;margin:8px 0;padding-left:18px}
+
+/* Modales (BD, configurar alarmas): si no entran en la pantalla, scroll interno. */
+.modal{max-height:90vh;overflow:auto}
