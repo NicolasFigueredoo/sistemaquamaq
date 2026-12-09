@@ -67,7 +67,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
     <section class="modal-layer" @click.self="emit('close')">
         <div class="modal">
             <div class="modal-top">
-                <h2>Exemys · {{ data?.desc ?? '' }}</h2>
+                <h2>Base de datos</h2>
                 <button class="modal-close" type="button" aria-label="Cerrar" @click="emit('close')">×</button>
             </div>
 

@@ -151,7 +151,7 @@ const go = (url) => router.visit(url)
                 </div>
                 <div class="plant-header-actions">
                     <span id="plant-pill" class="state-pill" :style="{ background: statusColors[plant.status] }">{{ statusLabels[plant.status] }}</span>
-                    <button v-if="exemysTest" class="screen-button config-local" type="button" @click="showExemys = true">EXEMYS</button>
+                    <button v-if="exemysTest" class="screen-button config-local" type="button" @click="showExemys = true">BD</button>
                     <button v-if="can.configure" id="config-button" class="screen-button config-local" type="button" @click="showConfig = true">CONFIGURAR ALARMAS</button>
                 </div>
                 <span class="readonly">Último dato: {{ formatAgo(plant.lastReadingAt, now) }}</span>
