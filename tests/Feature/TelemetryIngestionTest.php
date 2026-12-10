@@ -332,8 +332,8 @@ class TelemetryIngestionTest extends TestCase
             'telemetry.exemys.cip_map' => [],
             'telemetry.exemys.production_map' => [],
             'telemetry.exemys.setpoint_out_map' => [
-                11 => ['channel' => 'an7', 'source' => 'disinfectant'],
-                12 => ['channel' => 'an8', 'source' => 'disinfectant_high'],
+                11 => ['channel' => 'an7', 'source' => 'disinfectant', 'scale' => 100],
+                12 => ['channel' => 'an8', 'source' => 'disinfectant_high', 'scale' => 100],
                 13 => ['channel' => 'an9', 'source' => 'temperature'],
                 14 => ['channel' => 'an12', 'source' => 'cip_period_days'],
             ],
@@ -344,7 +344,7 @@ class TelemetryIngestionTest extends TestCase
         $plant->settingsOrDefault()->update(['disinfectant' => 'chlorine_dioxide', 'cip_period_days' => 7]);
         Gateway::create(['plant_id' => $plant->id, 'serial' => 'EXEMYS-77', 'model' => 'Exemys']);
 
-        // El módulo ya tiene la temperatura (60.0) y la periodicidad; el dióxido no.
+        // El módulo ya tiene la temperatura (60.0) y la periodicidad; el dióxido no (va ×100: 0.3 → 30).
         \Illuminate\Support\Facades\Http::fake([
             '*historyValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'ios' => [], 'records' => []],
             '*currentValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'linkState' => 1, 'lastReport' => '00:00:10', 'ios' => [
@@ -354,7 +354,7 @@ class TelemetryIngestionTest extends TestCase
                 ['id' => 13, 'desc' => 'Temperatura Minima', 'val' => '60.0', 'unit' => ''],
                 ['id' => 14, 'desc' => 'Periodicidad CIP', 'val' => '7', 'unit' => ''],
             ]],
-            '*setValue.php' => ['ok' => true, 'message' => 'Command executed'],
+            '*setValue.php' => \Illuminate\Support\Facades\Http::response('11 1{"ok":true,"message":"Command executed"}'),
         ]);
         $writes = fn () => \Illuminate\Support\Facades\Http::recorded(fn ($req) => str_contains($req->url(), 'setValue.php'));
 
@@ -366,8 +366,8 @@ class TelemetryIngestionTest extends TestCase
         $this->artisan('exemys:sync')->assertSuccessful();
         $sent = $writes()->map(fn ($pair) => $pair[0]->data())->values()->all();
         $this->assertSame([
-            ['unitID' => 77, 'channel' => 'an7', 'value' => '0.15'],
-            ['unitID' => 77, 'channel' => 'an8', 'value' => '0.3'],
+            ['unitID' => 77, 'channel' => 'an7', 'value' => '15'],
+            ['unitID' => 77, 'channel' => 'an8', 'value' => '30'],
         ], $sent);
         $this->assertSame('POST', $writes()->first()[0]->method());
 

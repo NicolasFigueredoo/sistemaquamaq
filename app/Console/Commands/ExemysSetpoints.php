@@ -39,7 +39,7 @@ class ExemysSetpoints extends Command
             $this->info(sprintf('%s · unidad %d %s', $gateway->plant->name, $unitId, $current['online'] ? 'en línea' : 'DESCONECTADA'));
             $rows = [];
             foreach ($writer->desired($gateway->plant) as $ioId => $row) {
-                $rows[] = [$ioId, $row['channel'], $row['label'], $row['value'] ?? '-', $byIo[$ioId] ?? '-'];
+                $rows[] = [$ioId, $row['channel'], $row['label'], $row['value'] ?? '-', $writer->fromModule($row, $byIo[$ioId] ?? null) ?? '-'];
             }
             $this->table(['ioID', 'Canal', 'Límite', 'Web', 'Módulo'], $rows);
 

@@ -99,13 +99,16 @@ return [
         // PLC pinte rojo / verde con los mismos valores: ioID => canal de escritura + qué valor.
         // Fuentes: key de variable (su setpoint / mínimo), "<key>_high" (máximo), "disinfectant" y
         // "disinfectant_high" (el desinfectante de la planta, ozono o dióxido) o "cip_period_days".
+        // Las variables del módulo son enteras: "scale" multiplica el valor al escribirlo (dióxido, cloro y conductividad ×100: 0.15 → 15, 7 → 700; temperatura ×10: 60 → 600) y
+        // divide lo que lee de vuelta; el PLC lo interpreta con la misma escala.
         'setpoint_out_map' => [
-            55161 => ['channel' => 'an7', 'source' => 'disinfectant'],      // Dióxido mínimo
-            55162 => ['channel' => 'an8', 'source' => 'disinfectant_high'], // Dióxido máximo
-            55163 => ['channel' => 'an9', 'source' => 'temperature'],       // Temperatura mínima
-            55164 => ['channel' => 'an10', 'source' => 'alkaline'],         // Conductividad mínima
+            55161 => ['channel' => 'an7', 'source' => 'disinfectant', 'scale' => 100],      // Dióxido mínimo (×100)
+            55162 => ['channel' => 'an8', 'source' => 'disinfectant_high', 'scale' => 100], // Dióxido máximo (×100)
+            55163 => ['channel' => 'an9', 'source' => 'temperature', 'scale' => 10],       // Temperatura mínima (×10)
+            55164 => ['channel' => 'an10', 'source' => 'alkaline', 'scale' => 100],        // Conductividad mínima (×100)
             55165 => ['channel' => 'an11', 'source' => 'peracetic'],        // Peracético mínimo
             55166 => ['channel' => 'an12', 'source' => 'cip_period_days'],  // Periodicidad CIP (días)
+            55178 => ['channel' => 'an13', 'source' => 'chlorine', 'scale' => 100],        // Cloro en enjuague mínimo (×100)
         ],
 
         // Escribir esos límites en el módulo (en cada exemys:sync, solo los que difieren). Apagado

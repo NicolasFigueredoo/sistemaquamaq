@@ -27,7 +27,7 @@ class SetpointWriter
     /**
      * Valor que corresponde a cada canal según la configuración de la planta.
      *
-     * @return array<int, array{channel: string, source: string, label: string, value: ?float, decimals: int}>
+     * @return array<int, array{channel: string, source: string, scale?: int, label: string, value: ?float, decimals: int}>
      */
     public function desired(Plant $plant): array
     {
@@ -86,7 +86,7 @@ class SetpointWriter
             if ($row['value'] === null) {
                 continue;
             }
-            $now = $current[$ioId] ?? null;
+            $now = $this->fromModule($row, $current[$ioId] ?? null);
             if (! $force && $now !== null && $this->same($now, $row['value'], $row['decimals'])) {
                 continue;
             }
@@ -99,7 +99,7 @@ class SetpointWriter
 
             $error = null;
             try {
-                $client->setValue($unitId, $row['channel'], $row['value']);
+                $client->setValue($unitId, $row['channel'], round($row['value'] * ($row['scale'] ?? 1)));
             } catch (Throwable $e) {
                 $error = $e->getMessage();
                 Log::warning("Exemys: no se pudo escribir {$row['label']} en {$row['channel']}: {$error}");
@@ -109,6 +109,12 @@ class SetpointWriter
         }
 
         return $done;
+    }
+
+    /** Valor leído del módulo llevado a la unidad de la web (deshace la escala del canal). */
+    public function fromModule(array $row, ?float $raw): ?float
+    {
+        return $raw === null ? null : $raw / ($row['scale'] ?? 1);
     }
 
     private function same(float $a, float $b, int $decimals): bool

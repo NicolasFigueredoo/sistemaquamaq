@@ -146,7 +146,9 @@ class ExemysClient
             throw new RuntimeException('Exemys: credenciales incorrectas.');
         }
 
-        $data = json_decode($body, true);
+        // setValue antepone un prefijo al JSON ("11 1{"ok":true,...}"): se lee desde la primera llave.
+        $json = ($start = strpos($body, '{')) === false ? $body : substr($body, $start);
+        $data = json_decode($json, true);
         if (! is_array($data) || ($data['ok'] ?? false) !== true) {
             $message = is_array($data) ? (string) ($data['message'] ?? '') : mb_substr($body, 0, 200);
             throw new RuntimeException("Exemys setValue {$channel}: HTTP {$response->status()} - {$message}");

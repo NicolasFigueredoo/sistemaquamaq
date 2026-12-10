@@ -72,7 +72,7 @@ class ExemysTestController extends Controller
         $byIo = array_column($ios, 'value', 'id');
         $out = [];
         foreach ($writer->desired($plant) as $ioId => $row) {
-            $out[] = ['channel' => $row['channel'], 'label' => $row['label'], 'web' => $row['value'], 'module' => $byIo[$ioId] ?? null];
+            $out[] = ['channel' => $row['channel'], 'label' => $row['label'], 'web' => $row['value'], 'module' => $writer->fromModule($row, $byIo[$ioId] ?? null)];
         }
 
         return $out;
