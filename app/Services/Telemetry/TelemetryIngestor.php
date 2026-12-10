@@ -79,7 +79,8 @@ class TelemetryIngestor
      * gráficos, pero no se evalúa: durante un corte no se registran alarmas.
      *
      * La lectura bajo condición de inhibición se guarda marcada, pero no entra en los promedios ni
-     * en los gráficos. Con el equipo detenido no se guarda, aunque la condición se sigue mostrando.
+     * en los gráficos. Con el equipo detenido se guarda marcada (stopped): sigue en la tarjeta y en los
+     * gráficos (en gris), pero no se compara con el setpoint ni dispara alarmas.
      *
      * Con $evaluate = false las lecturas se guardan pero no tocan alarmas ni el estado de las
      * variables: es para el histórico de Exemys, que no trae la señal "en producción" ni los
@@ -123,14 +124,7 @@ class TelemetryIngestor
                     }
                     $inhibition = $this->inhibitions->detect($key, $values, $record['signals'] ?? []);
 
-                    if (in_array($variable->equipmentType(), $stopped, true)) {
-                        // Equipo encendido sin producir: el dato no interesa, la condición sí se muestra.
-                        if ($judge) {
-                            $this->evaluator->mark($plant->id, $variable, $inhibition, $measuredAt);
-                        }
-
-                        continue;
-                    }
+                    $isStopped = in_array($variable->equipmentType(), $stopped, true);
 
                     $isNew = DB::table('readings')->insertOrIgnore([
                         'plant_id' => $plant->id,
@@ -140,6 +134,7 @@ class TelemetryIngestor
                         'measured_at' => $measuredAt,
                         'received_at' => $receivedAt,
                         'inhibition' => $inhibition?->value,
+                        'stopped' => $isStopped,
                     ]) > 0;
 
                     if (! $isNew) {
@@ -148,9 +143,12 @@ class TelemetryIngestor
 
                     $inserted++;
                     if (! $inhibition) {
-                        $this->addToHourly($plant->id, $variable->id, $measuredAt, $value);
+                        $this->addToHourly($plant->id, $variable->id, $measuredAt, $value, $isStopped);
                     }
-                    if ($judge) {
+                    if ($judge && $isStopped) {
+                        // Equipo encendido sin producir: se muestra el valor y la condición, sin alarma.
+                        $this->evaluator->mark($plant->id, $variable, $value, $inhibition, $measuredAt);
+                    } elseif ($judge) {
                         $this->evaluator->evaluate($plant->id, $variable, $setpoints[$variable->id], $value, $measuredAt, $inhibition);
                     }
                 }
@@ -220,7 +218,7 @@ class TelemetryIngestor
         return $out;
     }
 
-    private function addToHourly(int $plantId, int $variableId, CarbonImmutable $measuredAt, float $value): void
+    private function addToHourly(int $plantId, int $variableId, CarbonImmutable $measuredAt, float $value, bool $stopped = false): void
     {
         $hour = $measuredAt->startOfHour();
         $key = ['plant_id' => $plantId, 'variable_id' => $variableId, 'hour' => $hour];
@@ -230,6 +228,7 @@ class TelemetryIngestor
         if (! $row) {
             DB::table('readings_hourly')->insert($key + [
                 'avg_value' => $value, 'min_value' => $value, 'max_value' => $value, 'samples' => 1,
+                'stopped_samples' => (int) $stopped,
             ]);
 
             return;
@@ -241,6 +240,7 @@ class TelemetryIngestor
             'min_value' => min((float) $row->min_value, $value),
             'max_value' => max((float) $row->max_value, $value),
             'samples' => $samples,
+            'stopped_samples' => (int) $row->stopped_samples + (int) $stopped,
         ]);
     }
 }

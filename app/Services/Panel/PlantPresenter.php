@@ -74,6 +74,7 @@ class PlantPresenter
                 'measuredAt' => self::ms($state?->last_measured_at),
                 'outSince' => self::ms($state?->out_since),
                 'stoppedEquipment' => $stopped->get($v->equipmentType()),
+                'equipment' => ucfirst($v->equipmentType()),
                 'inhibition' => $state?->inhibition
                     ? $state->inhibition->toArray() + ['since' => self::ms($state->inhibited_since)]
                     : null,
@@ -156,9 +157,10 @@ class PlantPresenter
 
     /**
      * Series de los gráficos por rango. 1 h y 1 día salen de las lecturas crudas; 7 y 30 días de los promedios horarios.
-     * Cada punto es [epoch ms, valor].
+     * Cada punto es [epoch ms, valor, detenido]: detenido = 1 si en ese tramo el equipo de la variable
+     * estaba encendido sin producir (la mayoría de las muestras); el gráfico lo pinta en gris.
      *
-     * @return array{ranges: array<string, array{from: int, to: int, gap: int, series: array<string, list<array{0: int, 1: float}>>}>}
+     * @return array{ranges: array<string, array{from: int, to: int, gap: int, series: array<string, list<array{0: int, 1: float, 2: int}>>}>}
      */
     public function series(Plant $plant, CarbonImmutable $now): array
     {
@@ -172,14 +174,14 @@ class PlantPresenter
             ->where('measured_at', '>=', $now->subDay())
             ->whereNull('inhibition') // lectura no confiable: no se grafica
             ->orderBy('measured_at')
-            ->get(['variable_id', 'measured_at as at', 'value']);
+            ->get(['variable_id', 'measured_at as at', 'value', 'stopped']);
 
         $hourly = DB::table('readings_hourly')
             ->where('plant_id', $plant->id)
             ->whereIn('variable_id', $keys->keys())
             ->where('hour', '>=', $now->subDays(30)->startOfHour())
             ->orderBy('hour')
-            ->get(['variable_id', 'hour as at', 'avg_value as value']);
+            ->get(['variable_id', 'hour as at', 'avg_value as value', 'samples', 'stopped_samples']);
 
         $ranges = [];
         foreach (self::RANGES as $name => [$length, $bucketMin, $gapMin]) {
@@ -194,14 +196,20 @@ class PlantPresenter
                 if ($bucketMin > 0) {
                     $t -= $t % ($bucketMin * 60000);
                 }
-                $buckets[$keys[$row->variable_id]][$t][] = (float) $row->value;
+                $samples = isset($row->samples) ? (int) $row->samples : 1;
+                $stopped = isset($row->samples) ? (int) $row->stopped_samples : (int) $row->stopped;
+                $bucket = &$buckets[$keys[$row->variable_id]][$t];
+                $bucket['values'][] = (float) $row->value;
+                $bucket['samples'] = ($bucket['samples'] ?? 0) + $samples;
+                $bucket['stopped'] = ($bucket['stopped'] ?? 0) + $stopped;
+                unset($bucket);
             }
 
             $series = [];
             foreach ($charted as $v) {
                 $series[$v->key] = [];
-                foreach ($buckets[$v->key] ?? [] as $t => $values) {
-                    $series[$v->key][] = [$t, round(array_sum($values) / count($values), 4)];
+                foreach ($buckets[$v->key] ?? [] as $t => $b) {
+                    $series[$v->key][] = [$t, round(array_sum($b['values']) / count($b['values']), 4), (int) ($b['stopped'] * 2 > $b['samples'])];
                 }
             }
 

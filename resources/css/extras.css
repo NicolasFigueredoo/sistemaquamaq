@@ -78,3 +78,6 @@
 
 /* Modales (BD, configurar alarmas): si no entran en la pantalla, scroll interno. */
 .modal{max-height:90vh;overflow:auto}
+
+/* Gráficos: leyenda y lectura del tramo con el equipo detenido (gris). */
+.trend-key-stopped{color:var(--gray);font-weight:800}

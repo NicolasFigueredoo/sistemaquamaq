@@ -1,6 +1,7 @@
 <script setup>
 // Gráfico de tendencia: rango de 1 h, 1 día, 7 días o 30 días, escala vertical según los datos visibles.
 // Las horas sin datos (equipo caído) cortan la línea en lugar de inventar valores.
+// Los tramos con el equipo detenido (encendido sin producir) se pintan en gris; produciendo, en su color.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useFormat } from '../lib/format'
 
@@ -8,7 +9,7 @@ const props = defineProps({
     variable: { type: Object, required: true }, // { key, name, alertName, unit, decimals, chartColor }
     setpoint: { type: Number, required: true },
     setpointHigh: { type: Number, default: null }, // variables con rango: segunda línea (máximo)
-    ranges: { type: Object, required: true },   // { '1h': { from, to, gap, series: { key: [[ms, valor], ...] } }, ... }
+    ranges: { type: Object, required: true },   // { '1h': { from, to, gap, series: { key: [[ms, valor, detenido], ...] } }, ... }
 })
 
 const { formatComma, formatDateTime, formatShort, formatClock } = useFormat()
@@ -20,6 +21,7 @@ const OPTIONS = [
     { key: '30d', label: '30 días', days: 30 },
 ]
 const DAY = 86400000
+const STOPPED_COLOR = '#91a5b5' // gris (--gray): equipo detenido
 
 // days = 0 → última hora; 1 → 24 h (promedios de 10 min); 2 a 30 → promedios horarios recortados.
 const days = ref(1)
@@ -42,7 +44,7 @@ function currentRange() {
 const scroll = ref(null)
 const svg = ref(null)
 const readout = ref('')
-const defaultReadout = '<span class="trend-key">● Cruce del setpoint.</span> Haga clic para consultar fecha, hora y valor.'
+const defaultReadout = `<span class="trend-key">● Cruce del setpoint.</span> <span class="trend-key-stopped">— ${props.variable.equipment ?? 'Equipo'} detenida.</span> Haga clic para consultar fecha, hora y valor.`
 readout.value = defaultReadout
 
 let geometry = null
@@ -94,17 +96,22 @@ function render() {
         markup += `<line class="trend-grid" x1="${xx}" y1="${top}" x2="${xx}" y2="${top + plotHeight}"/><text class="trend-axis" x="${xx + 4}" y="${top + plotHeight + 25}">${timeLabel(t)}</text>`
     }
 
-    // Tramos continuos: se corta donde hay un hueco mayor al esperado.
+    // Tramos continuos: se corta donde hay un hueco mayor al esperado. Donde el equipo pasa de producir
+    // a detenido (o al revés) empieza otro tramo de otro color, unido al anterior para que no quede un hueco.
     const segments = []
-    let segment = []
+    let segment = null
     points.forEach((p, i) => {
-        if (i > 0 && p[0] - points[i - 1][0] > r.gap) {
-            segments.push(segment)
-            segment = []
+        const xy = `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`
+        const stopped = !!p[2]
+        const gap = i > 0 && p[0] - points[i - 1][0] > r.gap
+        if (!segment || gap || segment.stopped !== stopped) {
+            if (segment) segments.push(segment)
+            const prev = segment && !gap ? segment.points[segment.points.length - 1] : null
+            segment = { stopped, points: prev ? [prev] : [] }
         }
-        segment.push(`${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)
+        segment.points.push(xy)
     })
-    if (segment.length) segments.push(segment)
+    if (segment) segments.push(segment)
 
     const crossings = []
     for (const limit of limits) {
@@ -127,9 +134,12 @@ function render() {
         return `<line class="trend-setpoint" x1="${left}" y1="${ly}" x2="${width - right}" y2="${ly}"/>`
             + `<text class="trend-setpoint-label" x="${left + 8}" y="${Math.max(13, ly - 6)}">${label(limit)} ${formatComma(limit, decimals)} ${unit}</text>`
     }).join('')
-        + segments.map((s) => s.length === 1
-            ? `<circle cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}" r="2" fill="${color}"/>`
-            : `<polyline class="trend-path" stroke="${color}" points="${s.join(' ')}"/>`).join('')
+        + segments.map((s) => {
+            const c = s.stopped ? STOPPED_COLOR : color
+            return s.points.length === 1
+                ? `<circle cx="${s.points[0].split(',')[0]}" cy="${s.points[0].split(',')[1]}" r="2" fill="${c}"/>`
+                : `<polyline class="trend-path" stroke="${c}" points="${s.points.join(' ')}"/>`
+        }).join('')
         + crossings.map((p) => `<circle class="trend-milestone" cx="${p.cx}" cy="${p.cy}" r="5"><title>${formatDateTime(p.time)} · cruce del ${label(p.limit).toLowerCase()} · ${formatComma(p.limit, decimals)} ${unit}</title></circle>`).join('')
         + (points.length ? '' : `<text class="trend-axis" x="${left + plotWidth / 2}" y="${top + plotHeight * 0.3}" text-anchor="middle">Sin datos en este período</text>`)
         + `<line id="${key}-guide" x1="0" y1="${top}" x2="0" y2="${top + plotHeight}" stroke="#183651" stroke-width="1" opacity="0"/>`
@@ -169,7 +179,8 @@ function onSvgClick(event) {
     marker.setAttribute('cx', xx)
     marker.setAttribute('cy', y(nearest[1]))
     marker.setAttribute('opacity', '1')
-    readout.value = `<strong>${formatDateTime(nearest[0])}</strong> · ${formatComma(nearest[1], decimals)} ${unit}`
+    const stopped = nearest[2] ? ` · <span class="trend-key-stopped">${props.variable.equipment ?? 'Equipo'} detenida</span>` : ''
+    readout.value = `<strong>${formatDateTime(nearest[0])}</strong> · ${formatComma(nearest[1], decimals)} ${unit}${stopped}`
 }
 
 function setDays(value) {

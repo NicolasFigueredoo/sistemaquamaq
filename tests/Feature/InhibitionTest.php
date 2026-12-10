@@ -158,7 +158,7 @@ class InhibitionTest extends TestCase
         $this->send($gateway, $t, ['chlorine' => 0, 'temperature' => 60.0], ['flow_chlorine' => false], $stopped);
 
         $this->assertSame(0, AlarmEvent::count());
-        $this->assertSame(0, DB::table('readings')->where('variable_id', Variable::where('key', 'chlorine')->value('id'))->count());
+        $this->assertSame(1, DB::table('readings')->where('variable_id', Variable::where('key', 'chlorine')->value('id'))->where('stopped', true)->count());
         $this->assertSame(PlantStatus::Conforme, $plant->fresh()->status);
         $card = collect(app(PlantPresenter::class)->variables($plant))->firstWhere('key', 'chlorine');
         $this->assertSame('ok', $card['state']);

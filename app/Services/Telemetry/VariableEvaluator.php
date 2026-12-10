@@ -56,21 +56,23 @@ class VariableEvaluator
     }
 
     /**
-     * Equipo detenido: la lectura no se registra ni alarma, pero la condición de inhibición se sigue
-     * mostrando (p. ej. la celda sin flujo con la llenadora parada).
+     * Equipo detenido: el valor se muestra pero no se compara con el setpoint ni alarma; la condición
+     * de inhibición se sigue mostrando (p. ej. la celda sin flujo con la llenadora parada).
      */
-    public function mark(int $plantId, Variable $variable, ?Inhibition $inhibition, CarbonImmutable $measuredAt): void
+    public function mark(int $plantId, Variable $variable, float $value, ?Inhibition $inhibition, CarbonImmutable $measuredAt): void
     {
-        $state = PlantVariableState::where('plant_id', $plantId)->where('variable_id', $variable->id)->first();
-        if (! $state && ! $inhibition) {
-            return;
-        }
-        $state ??= new PlantVariableState(['plant_id' => $plantId, 'variable_id' => $variable->id, 'state' => VariableState::Ok]);
+        $state = PlantVariableState::where('plant_id', $plantId)->where('variable_id', $variable->id)->first()
+            ?? new PlantVariableState(['plant_id' => $plantId, 'variable_id' => $variable->id, 'state' => VariableState::Ok]);
 
         if ($state->last_measured_at && $measuredAt->lessThan($state->last_measured_at)) {
             return;
         }
 
+        // Una alarma que hubiera quedado abierta (p. ej. de antes de detenerse) se cierra: detenido no alarma.
+        if ($state->state !== VariableState::Ok) {
+            $this->normalize($state, $measuredAt);
+        }
+        $state->last_value = $value;
         $state->last_measured_at = $measuredAt;
         $this->setInhibition($state, $inhibition, $measuredAt);
         $state->save();

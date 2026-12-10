@@ -217,11 +217,11 @@ class TelemetryIngestionTest extends TestCase
         $this->assertSame(2, AlarmEvent::count());
     }
 
-    public function test_stopped_equipment_records_nothing_and_closes_its_alarms(): void
+    public function test_stopped_equipment_keeps_its_readings_without_alarms(): void
     {
         [$plant, $gateway] = $this->makePlant();
         $t = CarbonImmutable::parse('2026-10-04 12:00:00', 'UTC');
-        $count = fn (string $key) => DB::table('readings')->where('variable_id', Variable::where('key', $key)->value('id'))->count();
+        $count = fn (string $key, bool $stopped = false) => DB::table('readings')->where('variable_id', Variable::where('key', $key)->value('id'))->where('stopped', $stopped)->count();
         $send = fn (int $min, array $producing, array $values = []) => $this->ingestor->telemetry($gateway, json_encode([
             'ts' => $t->addMinutes($min)->getTimestampMs(),
             'producing' => $producing,
@@ -233,17 +233,22 @@ class TelemetryIngestionTest extends TestCase
         $this->assertSame(PlantStatus::Alarma, $plant->fresh()->status);
         $event = AlarmEvent::sole();
 
-        // La lavadora para: se cierra su alarma y sus datos dejan de guardarse. La llenadora sigue.
+        // La lavadora para: se cierra su alarma; sus datos se siguen guardando, marcados como detenida
+        // (la tarjeta muestra el valor). La llenadora sigue.
         $send(10, ['lavadora' => false, 'llenadora' => true], ['temperature' => 20.0]);
         $this->assertTrue($event->fresh()->ended_at->equalTo($t->addMinutes(10)));
         $this->assertSame(1, $count('temperature'));
+        $this->assertSame(1, $count('temperature', true));
         $this->assertSame(2, $count('ozone'));
+        $card = collect(app(\App\Services\Panel\PlantPresenter::class)->variables($plant))->firstWhere('key', 'temperature');
+        $this->assertSame(['ok', 20.0, 'Lavadora'], [$card['state'], $card['value'], $card['stoppedEquipment']]);
         $this->assertSame(PlantStatus::Conforme, $plant->fresh()->status);
         $this->assertSame(1, AlarmEvent::count(), 'detenida no dispara alarma');
 
         // Una muestra sin la señal usa el último estado conocido.
         $this->ingestor->telemetry($gateway, $this->payload($t->addMinutes(20)->getTimestampMs(), ['temperature' => 20.0]), $t->addMinutes(20));
-        $this->assertSame(1, $count('temperature'));
+        $this->assertSame(2, $count('temperature', true));
+        $this->assertSame(1, AlarmEvent::count());
 
         // Una muestra vieja repetida no vuelve a cambiar el estado.
         $send(0, ['lavadora' => true, 'llenadora' => true], ['temperature' => 20.0]);
@@ -253,6 +258,10 @@ class TelemetryIngestionTest extends TestCase
         $send(30, ['lavadora' => true, 'llenadora' => true], ['temperature' => 20.0]);
         $this->assertSame(2, $count('temperature'));
         $this->assertSame(2, AlarmEvent::count());
+
+        // Gráfico de 1 día: los tramos con la lavadora detenida van marcados (gris).
+        $series = app(\App\Services\Panel\PlantPresenter::class)->series($plant, $t->addMinutes(31))['ranges']['1d']['series']['temperature'];
+        $this->assertSame([0, 1, 1, 0], array_column($series, 2));
     }
 
     public function test_stopped_llenadora_does_not_stop_the_lavadora_variables(): void
@@ -267,7 +276,8 @@ class TelemetryIngestionTest extends TestCase
         ]), $t);
 
         $this->assertSame(0, AlarmEvent::count());
-        $this->assertSame(1, DB::table('readings')->count());
+        $this->assertSame(1, DB::table('readings')->where('stopped', false)->count(), 'temperatura');
+        $this->assertSame(1, DB::table('readings')->where('stopped', true)->count(), 'ozono, con la llenadora detenida');
         $this->assertSame(['ok', 'Llenadora'], [
             collect(app(\App\Services\Panel\PlantPresenter::class)->variables($plant))->firstWhere('key', 'ozone')['state'],
             collect(app(\App\Services\Panel\PlantPresenter::class)->variables($plant))->firstWhere('key', 'ozone')['stoppedEquipment'],
@@ -302,7 +312,7 @@ class TelemetryIngestionTest extends TestCase
 
         $this->artisan('exemys:sync')->assertSuccessful();
         $plant = Gateway::where('serial', 'EXEMYS-77')->sole()->plant;
-        $this->assertSame(0, DB::table('readings')->where('variable_id', Variable::where('key', 'temperature')->value('id'))->count());
+        $this->assertSame(1, DB::table('readings')->where('variable_id', Variable::where('key', 'temperature')->value('id'))->where('stopped', true)->count());
         $this->assertSame(1, DB::table('readings')->where('variable_id', Variable::where('key', 'ozone')->value('id'))->count());
         $this->assertFalse($plant->equipment()->where('type', 'lavadora')->sole()->producing);
 
@@ -507,12 +517,13 @@ class TelemetryIngestionTest extends TestCase
             ->push($current('0.00', '0'))
             ->push($current('0.00', '1'));
 
-        // Primera corrida: lavadora detenida. El histórico se guarda, pero no alarma.
+        // Primera corrida: lavadora detenida. El histórico y el valor actual se guardan, pero no alarman.
         $this->artisan('exemys:sync')->assertSuccessful();
-        $this->assertSame(2, DB::table('readings')->count());
+        $this->assertSame(3, DB::table('readings')->count());
         $this->assertSame(0, AlarmEvent::count());
 
-        // Con la lavadora produciendo, el valor actual sí alarma.
+        // Un minuto después, con la lavadora produciendo, el valor actual sí alarma.
+        $this->travel(1)->minutes();
         $this->artisan('exemys:sync')->assertSuccessful();
         $this->assertSame(1, AlarmEvent::count());
     }
