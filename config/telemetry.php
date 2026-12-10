@@ -131,9 +131,8 @@ return [
     ],
 
     'cip' => [
-        // Estado de la planta cuando un CIP está vencido: 'atencion' o 'alarma'. El CIP vencido es un aviso,
-        // no una alarma: por defecto pone la planta en atención (amarillo).
-        'expired_plant_status' => env('TELEMETRY_CIP_EXPIRED_STATUS', 'atencion'),
+        // Estado de la planta cuando un CIP está vencido: 'alarma' (rojo) o 'atencion' (amarillo).
+        'expired_plant_status' => env('TELEMETRY_CIP_EXPIRED_STATUS', 'alarma'),
         // Si un equipo nunca informó un CIP, ¿pone la planta en atención?
         'missing_is_attention' => filter_var(env('TELEMETRY_CIP_MISSING_ATTENTION', false), FILTER_VALIDATE_BOOL),
         // Un ciclo armado desde las marcas del PLC sin ninguna etapa activa durante estos minutos se cierra

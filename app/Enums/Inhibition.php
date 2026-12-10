@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Matriz acumulativa de condiciones de inhibición (IVESS Conecta 4.0). Bajo estas condiciones
+ * Matriz acumulativa de condiciones de inhibición (IVESS Conecta). Bajo estas condiciones
  * operativas la lectura de la variable no es confiable: no se la evalúa contra el setpoint, se la
  * clasifica con la condición. El número de cada caso es el de la matriz.
  */

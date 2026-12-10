@@ -24,10 +24,10 @@ onMounted(() => userInput.value?.focus())
         <form class="login-card" @submit.prevent="submit">
             <div class="login-brand">
                 <div class="login-logos">
-                    <img class="brand-logo login-ivess-logo" src="/img/ivess.jpg" alt="IVESS">
+                    <img class="brand-logo login-ivess-logo" src="/img/ivess.png" alt="IVESS">
                     <img class="brand-logo login-quamaq-logo" src="/img/quamaq.jpg" alt="Quamaq Soluciones Tecnológicas">
                 </div>
-                <h1>IVESS CONECTA 4.0</h1>
+                <h1>IVESS CONECTA</h1>
                 <p>Acceso seguro a la plataforma de monitoreo</p>
             </div>
             <p v-if="status" class="form-status" role="status">{{ status }}</p>

@@ -11,9 +11,9 @@ const logout = () => router.post('/logout')
 <template>
     <div class="app">
         <header class="topbar">
-            <img class="brand-logo ivess-logo" src="/img/ivess.jpg" alt="IVESS">
+            <img class="brand-logo ivess-logo" src="/img/ivess.png" alt="IVESS">
             <div class="brand">
-                <h1>IVESS CONECTA 4.0</h1>
+                <h1>IVESS CONECTA</h1>
                 <p id="subtitle">{{ subtitle }}</p>
             </div>
             <div class="quamaq">

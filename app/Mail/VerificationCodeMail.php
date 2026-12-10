@@ -23,7 +23,7 @@ class VerificationCodeMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Código de verificación · IVESS CONECTA 4.0');
+        return new Envelope(subject: 'Código de verificación · IVESS CONECTA');
     }
 
     public function content(): Content

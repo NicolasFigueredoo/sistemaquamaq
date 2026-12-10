@@ -98,7 +98,7 @@ class PlantPresenter
         }
 
         $kind = $plant->status === PlantStatus::Alarma ? 'alarm' : 'warning';
-        $expiredRank = PlantStatus::from(config('telemetry.cip.expired_plant_status', 'atencion'))->rank();
+        $expiredRank = PlantStatus::from(config('telemetry.cip.expired_plant_status', 'alarma'))->rank();
 
         // Causa que explica el estado de la planta: la de mayor severidad (a igualdad, primero las variables).
         $causes = collect();

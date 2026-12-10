@@ -4,7 +4,7 @@ import '../css/app.css'
 import '../css/extras.css'
 
 createInertiaApp({
-    title: (title) => (title ? `${title} · IVESS CONECTA 4.0` : 'IVESS CONECTA 4.0'),
+    title: (title) => (title ? `${title} · IVESS CONECTA` : 'IVESS CONECTA'),
     resolve: (name) => {
         const pages = import.meta.glob('./pages/**/*.vue', { eager: true })
         return pages[`./pages/${name}.vue`]
