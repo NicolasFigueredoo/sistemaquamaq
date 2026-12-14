@@ -67,6 +67,7 @@ class InhibitionTest extends TestCase
         $this->assertSame(Inhibition::ConductividadError, $detect('alkaline', ['alkaline' => 20.5]));                     // 08
         $this->assertSame(Inhibition::TemperaturaError, $detect('temperature', ['temperature' => 100]));                  // 09
         $this->assertSame(Inhibition::CloroFueraEscala, $detect('chlorine', ['chlorine' => 5]));                          // 10
+        $this->assertSame('Sin comunicación', Inhibition::CloroFueraEscala->status());
         $this->assertSame(Inhibition::DioxidoFueraEscala, $detect('chlorine_dioxide', ['chlorine_dioxide' => 5.0]));      // 11
         $this->assertSame(Inhibition::PeraceticoFueraEscala, $detect('peracetic', ['peracetic' => 2000]));                // 12
         $this->assertSame(Inhibition::ConductividadFueraEscala, $detect('alkaline', ['alkaline' => 20]));                 // 13

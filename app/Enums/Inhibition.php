@@ -31,7 +31,10 @@ enum Inhibition: int
         return match ($this) {
             self::NivelBajoTanque, self::SinFlujoCloro, self::SinFlujoDioxido, self::SinFlujoPeracetico => 'Sin medición',
             self::CloroError, self::DioxidoError, self::PeraceticoError, self::ConductividadError, self::TemperaturaError => 'Error de comunicación',
-            self::CloroFueraEscala, self::DioxidoFueraEscala, self::PeraceticoFueraEscala, self::ConductividadFueraEscala => 'Fuera de escala',
+            // La celda de cloro en enjuague desconectada se clava en el tope (5 ppm): no es una
+            // lectura real, es que no hay comunicación con el sensor.
+            self::CloroFueraEscala => 'Sin comunicación',
+            self::DioxidoFueraEscala, self::PeraceticoFueraEscala, self::ConductividadFueraEscala => 'Fuera de escala',
             self::SensorConductividad => 'Desconexión sensor conductividad',
             self::SensorTemperatura => 'Desconexión sensor temperatura',
         };
@@ -50,7 +53,7 @@ enum Inhibition: int
             self::PeraceticoError => 'Peracético > 2.000 ppm',
             self::ConductividadError => 'Conductividad > 20 mS/cm',
             self::TemperaturaError => 'Temperatura ≥ 100 °C',
-            self::CloroFueraEscala => 'Cloro = 5 ppm',
+            self::CloroFueraEscala => 'Cloro = 5 ppm (celda desconectada)',
             self::DioxidoFueraEscala => 'Dióxido de cloro = 5 ppm',
             self::PeraceticoFueraEscala => 'Peracético = 2.000 ppm',
             self::ConductividadFueraEscala => 'Conductividad = 20 mS/cm',
@@ -68,7 +71,7 @@ enum Inhibition: int
     {
         return match ($this->status()) {
             'Sin medición' => 4,
-            'Error de comunicación' => 2,
+            'Error de comunicación', 'Sin comunicación' => 2,
             'Fuera de escala' => 1,
             default => 3,
         };
