@@ -81,3 +81,20 @@
 
 /* Gráficos: leyenda y lectura del tramo con el equipo detenido (gris). */
 .trend-key-stopped{color:var(--gray);font-weight:800}
+
+/* Logo IVESS Conecta centrado (login y encabezado) y "Desarrollado por Quamaq" al pie. */
+.login-screen{align-content:center;gap:22px}
+.login-brand h1{margin:0 0 14px}
+.login-conecta-logo{width:230px;margin:0 auto}
+.topbar{grid-template-columns:1fr auto 1fr}
+.topbar .brand{grid-column:2}
+.topbar .top-actions{grid-column:3;margin-top:0}
+.conecta-logo{height:72px;margin:0 auto}
+.app{display:flex;flex-direction:column}
+.app>main{flex:1 0 auto}
+.developed-by{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
+.app .developed-by{padding:0 28px 24px}
+/* El logo es un JPG con fondo blanco: multiply lo funde con el celeste de la página. */
+.developed-by img{display:block;height:48px;width:auto;mix-blend-mode:multiply}
+@media(max-width:760px){.conecta-logo{height:56px}}
+@media(max-width:480px){.topbar{grid-template-columns:1fr}.topbar .brand,.topbar .top-actions{grid-column:1}.topbar .top-actions{grid-row:2}}

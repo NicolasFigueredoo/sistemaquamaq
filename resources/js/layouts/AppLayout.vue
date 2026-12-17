@@ -1,5 +1,6 @@
 <script setup>
 import { router } from '@inertiajs/vue3'
+import DevelopedBy from '../components/DevelopedBy.vue'
 
 defineProps({
     subtitle: { type: String, required: true },
@@ -11,21 +12,18 @@ const logout = () => router.post('/logout')
 <template>
     <div class="app">
         <header class="topbar">
-            <img class="brand-logo ivess-logo" src="/img/ivess.png" alt="IVESS">
             <div class="brand">
-                <h1>IVESS CONECTA</h1>
+                <h1><img class="brand-logo conecta-logo" src="/img/ivess-conecta.png" alt="IVESS CONECTA"></h1>
                 <p id="subtitle">{{ subtitle }}</p>
             </div>
-            <div class="quamaq">
-                <img class="brand-logo quamaq-logo" src="/img/quamaq.jpg" alt="Quamaq Soluciones Tecnológicas">
-                <div class="top-actions">
-                    <button type="button" @click="router.visit('/perfil')">MI PERFIL</button>
-                    <button type="button" @click="logout">SALIR</button>
-                </div>
+            <div class="top-actions">
+                <button type="button" @click="router.visit('/perfil')">MI PERFIL</button>
+                <button type="button" @click="logout">SALIR</button>
             </div>
         </header>
         <main>
             <slot />
         </main>
+        <DevelopedBy />
     </div>
 </template>

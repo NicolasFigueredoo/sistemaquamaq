@@ -204,4 +204,48 @@ class InhibitionTest extends TestCase
         $this->assertSame(Inhibition::SinFlujoPeracetico, $this->state($plant, 'peracetic')->inhibition);
         $this->assertSame(Inhibition::SinFlujoPeracetico, AlarmEvent::sole()->inhibition);
     }
+
+    public function test_a_sensor_that_stops_reporting_is_not_connected_and_does_not_alarm(): void
+    {
+        config([
+            'telemetry.exemys.unit_id' => 77,
+            'telemetry.exemys.username' => 'u',
+            'telemetry.exemys.password' => 'p',
+            'telemetry.exemys.data_from' => null,
+            'telemetry.exemys.io_map' => [1 => 'peracetic', 2 => 'temperature'],
+            'telemetry.exemys.cip_map' => [],
+            'telemetry.exemys.production_map' => [],
+            'telemetry.exemys.signal_map' => [],
+        ]);
+        $this->seed(\Database\Seeders\VariableSeeder::class);
+
+        $peracetic = '0';
+        Http::fake([
+            '*historyValues.php*' => ['unitID' => 77, 'unitDesc' => 'GRD', 'ios' => [], 'records' => []],
+            '*currentValues.php*' => function () use (&$peracetic) {
+                return Http::response(['unitID' => 77, 'unitDesc' => 'GRD', 'linkState' => 1, 'lastReport' => '00:00:00', 'ios' => [
+                    ['id' => 1, 'desc' => 'Acido Peracetico', 'val' => $peracetic, 'unit' => ''],
+                    ['id' => 2, 'desc' => 'Temperatura', 'val' => '70', 'unit' => ''],
+                ]]);
+            },
+        ]);
+
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $plant = Gateway::where('serial', 'EXEMYS-77')->sole()->plant;
+        $this->assertSame('alarma', $plant->fresh()->status->value);
+
+        // Un error de lectura suelto no borra nada; pasado el margen, el sensor se da por no conectado.
+        $peracetic = '2147483647';
+        $this->travel(2)->minutes();
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertSame('alarma', $plant->fresh()->status->value);
+
+        $this->travel(15)->minutes();
+        $this->artisan('exemys:sync')->assertSuccessful();
+        $this->assertNotNull(AlarmEvent::sole()->ended_at);
+        $this->assertSame('conforme', $plant->fresh()->status->value);
+        $cards = collect(app(\App\Services\Panel\PlantPresenter::class)->variables($plant->fresh()))->keyBy('key');
+        $this->assertNull($cards['peracetic']['value']);
+        $this->assertEquals(70, $cards['temperature']['value']);
+    }
 }

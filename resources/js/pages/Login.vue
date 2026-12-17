@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import { computed, onMounted, ref } from 'vue'
+import DevelopedBy from '../components/DevelopedBy.vue'
 
 defineProps({ demoAccess: Boolean })
 
@@ -23,11 +24,7 @@ onMounted(() => userInput.value?.focus())
     <section class="login-screen">
         <form class="login-card" @submit.prevent="submit">
             <div class="login-brand">
-                <div class="login-logos">
-                    <img class="brand-logo login-ivess-logo" src="/img/ivess.png" alt="IVESS">
-                    <img class="brand-logo login-quamaq-logo" src="/img/quamaq.jpg" alt="Quamaq Soluciones Tecnológicas">
-                </div>
-                <h1>IVESS CONECTA</h1>
+                <h1><img class="brand-logo login-conecta-logo" src="/img/ivess-conecta.png" alt="IVESS CONECTA"></h1>
                 <p>Acceso seguro a la plataforma de monitoreo</p>
             </div>
             <p v-if="status" class="form-status" role="status">{{ status }}</p>
@@ -38,5 +35,6 @@ onMounted(() => userInput.value?.focus())
             <p class="login-link"><Link href="/olvide-contrasena">¿Olvidaste tu contraseña?</Link></p>
             <p v-if="demoAccess" class="login-help">Acceso demostrativo: usuario <b>admin</b> · contraseña <b>IVESS40</b></p>
         </form>
+        <DevelopedBy />
     </section>
 </template>

@@ -12,6 +12,7 @@ use App\Services\Telemetry\CipService;
 use App\Services\Telemetry\GatewayPresence;
 use App\Services\Telemetry\PlantStatusService;
 use App\Services\Telemetry\TelemetryIngestor;
+use App\Services\Telemetry\VariableEvaluator;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
@@ -39,7 +40,7 @@ class SyncExemys extends Command
 
     protected $description = 'Sincroniza la unidad Exemys M2M con su planta del panel.';
 
-    public function handle(TelemetryIngestor $ingestor, GatewayPresence $presence, PlantStatusService $status, CipService $cip, SetpointWriter $writer): int
+    public function handle(TelemetryIngestor $ingestor, GatewayPresence $presence, PlantStatusService $status, CipService $cip, SetpointWriter $writer, VariableEvaluator $evaluator): int
     {
         $cfg = config('telemetry.exemys');
         $unitId = (int) ($this->option('unit') ?: $cfg['unit_id']);
@@ -90,7 +91,8 @@ class SyncExemys extends Command
                 $at = $now->subSeconds($this->seconds($current['last_report']));
                 $cipChanges += $this->cipSignals($cip, $gateway, $byIo, $cipMap, $at);
                 $saved += $ingestor->telemetry($gateway, $this->record($byIo, $cfg, $at), $now);
-                if ($cipChanges) {
+                $silent = $this->dismissSilent($evaluator, $gateway->plant, $at);
+                if ($cipChanges || $silent) {
                     $presence->seen($gateway->refresh(), $now);
                     $status->refresh($gateway->plant, $now);
                 }
@@ -111,6 +113,24 @@ class SyncExemys extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Sensor que dejó de informar con el equipo en línea: se descarta su último valor (y su alarma),
+     * así la tarjeta queda en gris, "No conectado", y no cuenta para el estado de la planta. Se espera
+     * el mismo margen que para dar por desconectado el equipo, para no reaccionar a un error de lectura suelto.
+     *
+     * @return int cuántas variables se descartaron
+     */
+    private function dismissSilent(VariableEvaluator $evaluator, Plant $plant, CarbonImmutable $at): int
+    {
+        $limit = $at->subMinutes($plant->settingsOrDefault()->offline_after_minutes ?? 10);
+        $silent = $plant->variableStates()->where('last_measured_at', '<', $limit)->pluck('variable_id');
+        foreach (Variable::whereIn('id', $silent)->get() as $variable) {
+            $evaluator->dismiss($plant->id, $variable, $at);
+        }
+
+        return $silent->count();
     }
 
     /**

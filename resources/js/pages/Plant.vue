@@ -44,19 +44,22 @@ const charts = computed(() => props.variables.filter((v) => v.chartSort != null)
 
 // Condición de inhibición (matriz): con el equipo produciendo es alarma; detenido, solo se marca.
 // Se muestra mientras el equipo esté en conexión.
+// Sin ninguna lectura recibida el sensor no está conectado: gris, ni conforme ni en alarma.
+const disconnected = (v) => v.value == null
 const inhibited = (v) => !offline.value && !!v.inhibition
 const inhibitionColor = (v) => (v.state === 'alarma' ? 'var(--red)' : '#c47e00')
 const dotColor = (v) => {
-    if (offline.value) return 'var(--gray)'
+    if (offline.value || disconnected(v)) return 'var(--gray)'
     if (inhibited(v)) return inhibitionColor(v)
     return v.stoppedEquipment ? 'var(--gray)' : variableColors[v.state] || 'var(--green)'
 }
 const targetColor = (v) => {
+    if (disconnected(v)) return 'var(--muted)'
     if (inhibited(v)) return inhibitionColor(v)
     return offline.value || v.state === 'ok' ? null : v.state === 'alarma' ? 'var(--red)' : '#c47e00'
 }
 // Con el punto en rojo, el valor (o la leyenda, p. ej. «AUSENTE») también va en rojo.
-const valueColor = (v) => (inhibited(v) ? inhibitionColor(v) : dotColor(v) === 'var(--red)' ? 'var(--red)' : null)
+const valueColor = (v) => (disconnected(v) ? 'var(--gray)' : inhibited(v) ? inhibitionColor(v) : dotColor(v) === 'var(--red)' ? 'var(--red)' : null)
 const conditionNumber = (i) => String(i.number).padStart(2, '0')
 
 function cardValue(v) {
@@ -67,11 +70,11 @@ function cardValue(v) {
 }
 
 function cardTarget(v) {
+    if (disconnected(v)) return 'No conectado'
     if (inhibited(v)) return `${v.stoppedEquipment ? `${v.stoppedEquipment} detenida · ` : ''}${v.inhibition.description}`
     if (v.stoppedEquipment) return `${v.stoppedEquipment} detenida`
     const sp = formatComma(v.setpoint, v.decimals)
     if (v.kind === 'boolean') {
-        if (v.value == null) return 'Sin dato'
         return v.value >= v.setpoint ? 'Presencia confirmada' : 'Presencia no detectada'
     }
     if (v.key === 'effective_time') return `Objetivo ${sp}`
@@ -166,7 +169,7 @@ const go = (url) => router.visit(url)
                         <span class="dot" :style="{ background: dotColor(v) }"></span>
                         <span class="reading" :class="{ legend: v.kind === 'boolean' && !inhibited(v), condition: inhibited(v) }" :style="valueColor(v) ? { color: valueColor(v) } : null">{{ cardValue(v).unit ? `${cardValue(v).value} ` : cardValue(v).value }}<span v-if="cardValue(v).unit" class="unit">{{ cardValue(v).unit }}</span></span>
                     </div>
-                    <div class="target" :style="targetColor(v) ? { color: targetColor(v) } : null">{{ cardTarget(v) }}<span v-if="v.kind !== 'boolean' && !v.stoppedEquipment && !inhibited(v)" class="target-unit">{{ ` ${v.unit}` }}</span></div>
+                    <div class="target" :style="targetColor(v) ? { color: targetColor(v) } : null">{{ cardTarget(v) }}<span v-if="v.kind !== 'boolean' && !v.stoppedEquipment && !inhibited(v) && !disconnected(v)" class="target-unit">{{ ` ${v.unit}` }}</span></div>
                 </article>
             </div>
 
