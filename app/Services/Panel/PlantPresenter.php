@@ -186,37 +186,96 @@ class PlantPresenter
         $ranges = [];
         foreach (self::RANGES as $name => [$length, $bucketMin, $gapMin]) {
             $from = $now->sub($length)->getTimestampMs();
-            $rows = $bucketMin === 60 ? $hourly : $raw;
-            $buckets = [];
-            foreach ($rows as $row) {
-                $t = CarbonImmutable::parse($row->at, 'UTC')->getTimestampMs();
-                if ($t < $from) {
-                    continue;
-                }
-                if ($bucketMin > 0) {
-                    $t -= $t % ($bucketMin * 60000);
-                }
-                $samples = isset($row->samples) ? (int) $row->samples : 1;
-                $stopped = isset($row->samples) ? (int) $row->stopped_samples : (int) $row->stopped;
-                $bucket = &$buckets[$keys[$row->variable_id]][$t];
-                $bucket['values'][] = (float) $row->value;
-                $bucket['samples'] = ($bucket['samples'] ?? 0) + $samples;
-                $bucket['stopped'] = ($bucket['stopped'] ?? 0) + $stopped;
-                unset($bucket);
-            }
-
-            $series = [];
+            $series = $this->bucketize($bucketMin === 60 ? $hourly : $raw, $keys, $from, $bucketMin);
             foreach ($charted as $v) {
-                $series[$v->key] = [];
-                foreach ($buckets[$v->key] ?? [] as $t => $b) {
-                    $series[$v->key][] = [$t, round(array_sum($b['values']) / count($b['values']), 4), (int) ($b['stopped'] * 2 > $b['samples'])];
-                }
+                $series[$v->key] ??= [];
             }
 
             $ranges[$name] = ['from' => $from, 'to' => $now->getTimestampMs(), 'gap' => $gapMin * 60000, 'series' => $series];
         }
 
         return ['ranges' => $ranges];
+    }
+
+    /** Ventana más larga que se puede pedir hacia atrás con la barra de desplazamiento de los gráficos. */
+    public const WINDOW_BACK_DAYS = 30;
+
+    /**
+     * Serie de una variable entre dos instantes (barra de desplazamiento de los gráficos). Usa el mismo
+     * nivel de detalle que el rango del mismo largo: hasta 1 h lecturas crudas, hasta 1 día promedios de
+     * 10 minutos y más largo, promedios horarios.
+     *
+     * @return array{from: int, to: int, gap: int, points: list<array{0: int, 1: float, 2: int}>}
+     */
+    public function window(Plant $plant, Variable $variable, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $minutes = $from->diffInMinutes($to);
+        [$bucketMin, $gapMin] = match (true) {
+            $minutes <= 60 => [0, 15],
+            $minutes <= 1440 => [10, 30],
+            default => [60, 180],
+        };
+        $keys = collect([$variable->id => $variable->key]);
+
+        $rows = $bucketMin === 60
+            ? DB::table('readings_hourly')
+                ->where('plant_id', $plant->id)->where('variable_id', $variable->id)
+                ->whereBetween('hour', [$from->utc()->startOfHour(), $to->utc()])
+                ->orderBy('hour')
+                ->get(['variable_id', 'hour as at', 'avg_value as value', 'samples', 'stopped_samples'])
+            : DB::table('readings')
+                ->where('plant_id', $plant->id)->where('variable_id', $variable->id)
+                ->whereBetween('measured_at', [$from->utc(), $to->utc()])
+                ->whereNull('inhibition')
+                ->orderBy('measured_at')
+                ->get(['variable_id', 'measured_at as at', 'value', 'stopped']);
+
+        $points = $this->bucketize($rows, $keys, $from->getTimestampMs(), $bucketMin)[$variable->key] ?? [];
+        $to = $to->getTimestampMs();
+
+        return [
+            'from' => $from->getTimestampMs(),
+            'to' => $to,
+            'gap' => $gapMin * 60000,
+            'points' => array_values(array_filter($points, fn ($p) => $p[0] <= $to)),
+        ];
+    }
+
+    /**
+     * Agrupa lecturas (crudas u horarias) en tramos de $bucketMin minutos (0 = sin agrupar) desde $from.
+     * Cada punto es [epoch ms, promedio, detenido]: detenido = 1 si la mayoría de las muestras del tramo
+     * eran con el equipo encendido sin producir.
+     *
+     * @return array<string, list<array{0: int, 1: float, 2: int}>> por key de variable
+     */
+    private function bucketize($rows, $keys, int $from, int $bucketMin): array
+    {
+        $buckets = [];
+        foreach ($rows as $row) {
+            $t = CarbonImmutable::parse($row->at, 'UTC')->getTimestampMs();
+            if ($t < $from) {
+                continue;
+            }
+            if ($bucketMin > 0) {
+                $t -= $t % ($bucketMin * 60000);
+            }
+            $samples = isset($row->samples) ? (int) $row->samples : 1;
+            $stopped = isset($row->samples) ? (int) $row->stopped_samples : (int) $row->stopped;
+            $bucket = &$buckets[$keys[$row->variable_id]][$t];
+            $bucket['values'][] = (float) $row->value;
+            $bucket['samples'] = ($bucket['samples'] ?? 0) + $samples;
+            $bucket['stopped'] = ($bucket['stopped'] ?? 0) + $stopped;
+            unset($bucket);
+        }
+
+        $series = [];
+        foreach ($buckets as $key => $byTime) {
+            foreach ($byTime as $t => $b) {
+                $series[$key][] = [$t, round(array_sum($b['values']) / count($b['values']), 4), (int) ($b['stopped'] * 2 > $b['samples'])];
+            }
+        }
+
+        return $series;
     }
 
     public function events(Plant $plant, CarbonImmutable $now): array

@@ -181,6 +181,7 @@ const go = (url) => router.visit(url)
                     :setpoint="v.setpoint"
                     :setpoint-high="v.rule === 'range' ? v.setpointHigh : null"
                     :ranges="chart.ranges"
+                    :plant-code="plant.code"
                 />
                 <aside class="panel">
                     <div class="panel-head"><h3>CONTROL SEMANAL CIP</h3></div>

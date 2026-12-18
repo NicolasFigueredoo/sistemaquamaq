@@ -73,6 +73,36 @@ class PanelTest extends TestCase
             ->assertOk()->assertInertia(fn (Assert $p) => $p->component('Cip')->where('settings.cipPeriodDays', 7)->has('serverNow')->has('plant.lastReadingAt'));
     }
 
+    public function test_chart_window_goes_back_in_time(): void
+    {
+        [$plant, $gateway] = $this->makePlant('Propia', 'GW-1');
+        $now = CarbonImmutable::now()->startOfMinute();
+        $yesterday = $now->subDay()->setTime(10, 0);
+        foreach ([0, 5, 20, 50, 70] as $minutes) {
+            $at = $yesterday->addMinutes($minutes);
+            app(TelemetryIngestor::class)->telemetry($gateway, $this->payload($at->getTimestampMs(), ['temperature' => 60 + $minutes / 10]), $at);
+        }
+        $user = $this->user(Role::Asociado, [$plant]);
+        $hour = fn ($from, $to) => "/plantas/{$plant->code}/grafico?variable=temperature&from={$from->getTimestampMs()}&to={$to->getTimestampMs()}";
+
+        // Una hora de ayer: lecturas crudas, sin la de las 11:10.
+        $this->actingAs($user)->getJson($hour($yesterday, $yesterday->addHour()))
+            ->assertOk()
+            ->assertJsonPath('gap', 15 * 60000)
+            ->assertJsonCount(4, 'points')
+            ->assertJsonPath('points.1', [$yesterday->addMinutes(5)->getTimestampMs(), 60.5, 0]);
+
+        // Un día: promedios de 10 minutos (las de 10:00 y 10:05 van juntas).
+        $this->actingAs($user)->getJson($hour($yesterday->subHours(12), $yesterday->addHours(12)))
+            ->assertOk()->assertJsonCount(4, 'points')->assertJsonPath('points.0.1', 60.25);
+
+        // Más de 30 días atrás no hay nada que pedir; otra planta, prohibido; variable sin gráfico, 404.
+        $this->actingAs($user)->getJson($hour($now->subDays(40), $now->subDays(39)))->assertStatus(422);
+        $other = \App\Models\Plant::create(['code' => 'ajena', 'name' => 'Ajena']);
+        $this->actingAs($user)->getJson("/plantas/ajena/grafico?variable=temperature&from=1&to=2")->assertForbidden();
+        $this->actingAs($user)->getJson(str_replace('temperature', 'chlorine', $hour($yesterday, $yesterday->addHour())))->assertNotFound();
+    }
+
     public function test_asociado_only_sees_own_plant(): void
     {
         [$own] = $this->makePlant('Propia', 'GW-1');

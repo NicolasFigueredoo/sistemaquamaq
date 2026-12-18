@@ -2,6 +2,7 @@
 // Gráfico de tendencia: rango de 1 h, 1 día, 7 días o 30 días, escala vertical según los datos visibles.
 // Las horas sin datos (equipo caído) cortan la línea en lugar de inventar valores.
 // Los tramos con el equipo detenido (encendido sin producir) se pintan en gris; produciendo, en su color.
+// La barra de abajo corre la ventana hacia atrás (hasta 30 días): esos tramos se piden al servidor.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useFormat } from '../lib/format'
 
@@ -10,6 +11,7 @@ const props = defineProps({
     setpoint: { type: Number, required: true },
     setpointHigh: { type: Number, default: null }, // variables con rango: segunda línea (máximo)
     ranges: { type: Object, required: true },   // { '1h': { from, to, gap, series: { key: [[ms, valor, detenido], ...] } }, ... }
+    plantCode: { type: String, required: true },
 })
 
 const { formatComma, formatDateTime, formatShort, formatClock } = useFormat()
@@ -26,11 +28,72 @@ const STOPPED_COLOR = '#91a5b5' // gris (--gray): equipo detenido
 // days = 0 → última hora; 1 → 24 h (promedios de 10 min); 2 a 30 → promedios horarios recortados.
 const days = ref(1)
 const title = computed(() => {
+    if (end.value != null) return days.value === 0 ? '1 hora' : days.value === 1 ? '24 horas' : `${days.value} días`
     if (days.value === 0) return 'última hora'
     return days.value === 1 ? 'últimas 24 horas' : `últimos ${days.value} días`
 })
 
+// ── Desplazamiento: end = fin de la ventana (null = hasta ahora, con los datos que llegan por polling) ──
+const HOUR = 3600000
+const BACK = 30 * DAY
+const end = ref(null)
+const windowMs = computed(() => (days.value === 0 ? HOUR : days.value * DAY))
+const nowMs = computed(() => props.ranges?.['1h']?.to ?? Date.now())
+const maxOffset = computed(() => Math.max(0, BACK - windowMs.value))
+const offset = computed(() => (end.value == null ? 0 : nowMs.value - end.value))
+const panStep = computed(() => (days.value === 0 ? HOUR / 4 : days.value === 1 ? HOUR : DAY))
+const fetched = ref(null) // { from, to, gap, points } del tramo pedido
+const loading = ref(false)
+const panLabel = computed(() => {
+    if (end.value == null) return 'Hasta ahora'
+    const to = end.value
+    const from = to - windowMs.value
+    return `${formatShort(from)} a ${formatShort(to)}`
+})
+
+let request = null
+let fetchTimer
+function moveTo(newOffset) {
+    const o = clamp(Math.round(newOffset), 0, maxOffset.value)
+    readout.value = defaultReadout
+    if (o < panStep.value / 2) {
+        end.value = null
+        fetched.value = null
+        loading.value = false
+        request?.abort()
+        render()
+        return
+    }
+    end.value = nowMs.value - o
+    clearTimeout(fetchTimer)
+    loading.value = true
+    fetchTimer = setTimeout(load, 200)
+}
+
+async function load() {
+    request?.abort()
+    const controller = (request = new AbortController())
+    const to = end.value
+    const from = to - windowMs.value
+    try {
+        const url = `/plantas/${encodeURIComponent(props.plantCode)}/grafico?variable=${props.variable.key}&from=${Math.round(from)}&to=${Math.round(to)}`
+        const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal })
+        if (!res.ok) throw new Error(res.status)
+        fetched.value = await res.json()
+    } catch (e) {
+        if (e.name === 'AbortError') return
+        fetched.value = { from, to, gap: HOUR, points: [] }
+    }
+    if (request === controller) loading.value = false
+    render()
+}
+
 function currentRange() {
+    if (end.value != null) {
+        const f = fetched.value
+        const from = end.value - windowMs.value
+        return { from, to: end.value, gap: f?.gap ?? HOUR, series: { [props.variable.key]: f && f.to === end.value ? f.points : [] } }
+    }
     if (days.value === 0) return props.ranges?.['1h']
     if (days.value === 1) return props.ranges?.['1d']
     const base = props.ranges?.['30d']
@@ -141,7 +204,7 @@ function render() {
                 : `<polyline class="trend-path" stroke="${c}" points="${s.points.join(' ')}"/>`
         }).join('')
         + crossings.map((p) => `<circle class="trend-milestone" cx="${p.cx}" cy="${p.cy}" r="5"><title>${formatDateTime(p.time)} · cruce del ${label(p.limit).toLowerCase()} · ${formatComma(p.limit, decimals)} ${unit}</title></circle>`).join('')
-        + (points.length ? '' : `<text class="trend-axis" x="${left + plotWidth / 2}" y="${top + plotHeight * 0.3}" text-anchor="middle">Sin datos en este período</text>`)
+        + (points.length ? '' : `<text class="trend-axis" x="${left + plotWidth / 2}" y="${top + plotHeight * 0.3}" text-anchor="middle">${loading.value ? 'Cargando…' : 'Sin datos en este período'}</text>`)
         + `<line id="${key}-guide" x1="0" y1="${top}" x2="0" y2="${top + plotHeight}" stroke="#183651" stroke-width="1" opacity="0"/>`
         + `<circle id="${key}-selected" class="trend-selected" cx="0" cy="0" r="5" opacity="0"/>`
         + `<rect class="trend-hit" x="${left}" y="${top}" width="${plotWidth}" height="${plotHeight}"/>`
@@ -167,6 +230,7 @@ function onSvgClick(event) {
     for (const p of points) {
         if (!nearest || Math.abs(p[0] - t) < Math.abs(nearest[0] - t)) nearest = p
     }
+    selectedAt = t
     const xx = nearest && Math.abs(nearest[0] - t) <= r.gap ? x(nearest[0]) : clickX
     guide.setAttribute('x1', xx)
     guide.setAttribute('x2', xx)
@@ -183,10 +247,21 @@ function onSvgClick(event) {
     readout.value = `<strong>${formatDateTime(nearest[0])}</strong> · ${formatComma(nearest[1], decimals)} ${unit}${stopped}`
 }
 
+// Al achicar la ventana después de hacer clic en un punto, la nueva queda centrada en ese momento
+// (p. ej. clic en un pico de ayer y "1 h" muestra esa hora). Si no, se conserva el fin de la ventana.
+let selectedAt = null
 function setDays(value) {
+    const previous = windowMs.value
     days.value = Number(value)
     readout.value = defaultReadout
-    render()
+    const keepEnd = end.value ?? nowMs.value
+    const center = selectedAt != null && windowMs.value < previous ? selectedAt + windowMs.value / 2 : keepEnd
+    selectedAt = null
+    if (center >= nowMs.value - panStep.value / 2 && end.value == null) {
+        render()
+        return
+    }
+    moveTo(nowMs.value - center)
 }
 
 let resizeTimer
@@ -202,6 +277,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize)
     clearTimeout(resizeTimer)
+    clearTimeout(fetchTimer)
+    request?.abort()
 })
 
 // Datos nuevos del polling o setpoint cambiado: se redibuja manteniendo el rango elegido.
@@ -224,6 +301,13 @@ watch(() => [props.ranges, props.setpoint, props.setpointHigh], render)
         </div>
         <div ref="scroll" class="trend-scroll">
             <svg ref="svg" class="trend-svg" role="img" :aria-label="`Histórico de ${variable.alertName.toLowerCase()}`" @click="onSvgClick"></svg>
+        </div>
+        <div v-if="maxOffset > 0" class="trend-panbar">
+            <button type="button" class="trend-pan-step" :disabled="offset >= maxOffset" aria-label="Más atrás" @click="moveTo(offset + panStep)">‹</button>
+            <input class="trend-pan" type="range" min="0" :max="maxOffset" :step="panStep" :value="maxOffset - offset" aria-label="Desplazar el período" @input="moveTo(maxOffset - Number($event.target.value))">
+            <button type="button" class="trend-pan-step" :disabled="end == null" aria-label="Más adelante" @click="moveTo(offset - panStep)">›</button>
+            <span class="trend-pan-label">{{ panLabel }}</span>
+            <button v-if="end != null" type="button" class="trend-pan-now" @click="moveTo(0)">Ahora</button>
         </div>
         <div class="trend-readout" aria-live="polite" v-html="readout"></div>
     </article>

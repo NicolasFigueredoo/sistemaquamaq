@@ -1,6 +1,5 @@
 <template>
     <footer class="developed-by">
-        <span>Desarrollado por</span>
-        <img src="/img/quamaq.jpg" alt="Quamaq Soluciones Tecnológicas">
+        Desarrollado por <a href="https://www.quamaq.com.ar/" target="_blank" rel="noopener">QUAMAQ SRL</a>
     </footer>
 </template>

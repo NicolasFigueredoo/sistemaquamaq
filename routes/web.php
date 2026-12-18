@@ -35,6 +35,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/plantas/quamaq-prueba-exemys/{rest?}', fn (?string $rest = null) => redirect('/plantas/szykula-aguas-escobar-sa'.($rest ? "/{$rest}" : '')))
         ->where('rest', '.*');
     Route::get('/plantas/{plant}', [PlantController::class, 'show'])->name('plants.show');
+    Route::get('/plantas/{plant}/grafico', [PlantController::class, 'chart'])->name('plants.chart');
     Route::get('/plantas/{plant}/cip', [PlantController::class, 'cip'])->name('plants.cip');
     Route::put('/plantas/{plant}/configuracion', [PlantSettingsController::class, 'update'])->name('plants.settings');
     Route::get('/plantas/{plant}/exemys', ExemysTestController::class)->name('plants.exemys');

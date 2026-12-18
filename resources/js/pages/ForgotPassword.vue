@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import DevelopedBy from '../components/DevelopedBy.vue'
 import SupportContact from '../components/SupportContact.vue'
 
 const props = defineProps({
@@ -62,5 +63,6 @@ const resetError = computed(() => resetForm.errors.code || resetForm.errors.pass
             <SupportContact :support="support" />
             <p class="login-link"><Link href="/login">Volver al ingreso</Link></p>
         </div>
+        <DevelopedBy />
     </section>
 </template>
