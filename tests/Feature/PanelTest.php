@@ -92,9 +92,9 @@ class PanelTest extends TestCase
             ->assertJsonCount(4, 'points')
             ->assertJsonPath('points.1', [$yesterday->addMinutes(5)->getTimestampMs(), 60.5, 0]);
 
-        // Un día: promedios de 10 minutos (las de 10:00 y 10:05 van juntas).
+        // Un día: también lecturas crudas (un promedio puede quedar del otro lado del límite).
         $this->actingAs($user)->getJson($hour($yesterday->subHours(12), $yesterday->addHours(12)))
-            ->assertOk()->assertJsonCount(4, 'points')->assertJsonPath('points.0.1', 60.25);
+            ->assertOk()->assertJsonPath('gap', 30 * 60000)->assertJsonCount(5, 'points')->assertJsonPath('points.0.1', 60);
 
         // Más de 30 días atrás no hay nada que pedir; otra planta, prohibido; variable sin gráfico, 404.
         $this->actingAs($user)->getJson($hour($now->subDays(40), $now->subDays(39)))->assertStatus(422);

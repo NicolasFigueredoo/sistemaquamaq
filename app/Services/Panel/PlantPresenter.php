@@ -147,16 +147,20 @@ class PlantPresenter
         })->values()->all();
     }
 
-    /** Rangos de los gráficos: [duración, tamaño del promedio en minutos (0 = lecturas crudas), hueco que corta la línea]. */
+    /**
+     * Rangos de los gráficos: [duración, tamaño del promedio en minutos (0 = lecturas crudas), hueco que corta la línea].
+     * 1 día va con lecturas crudas: un promedio de 10 minutos que junta el arranque o la parada del equipo
+     * queda debajo del límite aunque las lecturas estuvieran arriba.
+     */
     private const RANGES = [
         '1h' => ['1 hour', 0, 15],
-        '1d' => ['1 day', 10, 30],
+        '1d' => ['1 day', 0, 30],
         '7d' => ['7 days', 60, 180],
         '30d' => ['30 days', 60, 180],
     ];
 
     /**
-     * Series de los gráficos por rango. 1 h y 1 día salen de las lecturas crudas; 7 y 30 días de los promedios horarios.
+     * Series de los gráficos por rango. 1 h y 1 día son las lecturas crudas; 7 y 30 días, los promedios horarios.
      * Cada punto es [epoch ms, valor, detenido]: detenido = 1 si en ese tramo el equipo de la variable
      * estaba encendido sin producir (la mayoría de las muestras); el gráfico lo pinta en gris.
      *
@@ -202,8 +206,7 @@ class PlantPresenter
 
     /**
      * Serie de una variable entre dos instantes (barra de desplazamiento de los gráficos). Usa el mismo
-     * nivel de detalle que el rango del mismo largo: hasta 1 h lecturas crudas, hasta 1 día promedios de
-     * 10 minutos y más largo, promedios horarios.
+     * nivel de detalle que el rango del mismo largo: hasta 1 día lecturas crudas y más largo, promedios horarios.
      *
      * @return array{from: int, to: int, gap: int, points: list<array{0: int, 1: float, 2: int}>}
      */
@@ -212,7 +215,7 @@ class PlantPresenter
         $minutes = $from->diffInMinutes($to);
         [$bucketMin, $gapMin] = match (true) {
             $minutes <= 60 => [0, 15],
-            $minutes <= 1440 => [10, 30],
+            $minutes <= 1440 => [0, 30],
             default => [60, 180],
         };
         $keys = collect([$variable->id => $variable->key]);

@@ -25,7 +25,7 @@ const OPTIONS = [
 const DAY = 86400000
 const STOPPED_COLOR = '#91a5b5' // gris (--gray): equipo detenido
 
-// days = 0 → última hora; 1 → 24 h (promedios de 10 min); 2 a 30 → promedios horarios recortados.
+// days = 0 → última hora; 1 → 24 h (las dos con lecturas crudas); 2 a 30 → promedios horarios recortados.
 const days = ref(1)
 const title = computed(() => {
     if (end.value != null) return days.value === 0 ? '1 hora' : days.value === 1 ? '24 horas' : `${days.value} días`
